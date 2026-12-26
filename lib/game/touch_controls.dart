@@ -98,6 +98,7 @@ class TouchLayout {
 /// The touch controls' state: fingers, the stick, held buttons, fresh presses.
 class TouchControls {
   final Map<int, TouchTarget> _fingers = {};
+  final Set<int> _slidOff = {}; // fingers that slid off the right-hand buttons: followed (holding nothing) until they lift
   final Set<TouchTarget> _fresh = {};
 
   /// The stick: where its base is now (it floats to the finger), and how far it is pushed (each -1..1 of its reach).
@@ -134,10 +135,19 @@ class TouchControls {
   }
 
   /// Finger [id] moved to [at]: the stick follows it; a finger on a right-hand button slides to another (the old one
-  /// lets go, the new one is a fresh press) or off them all (let go).
+  /// lets go, the new one is a fresh press) or off them all (let go, but still followed: back onto a button, that one
+  /// is held, a fresh press).
   void move(int id, Offset at, TouchLayout l) {
     final t = _fingers[id];
-    if (t == null) return;
+    if (t == null) {
+      if (!_slidOff.contains(id)) return;
+      final now = l.buttonAt(at);
+      if (now == null) return;
+      _slidOff.remove(id);
+      _fingers[id] = now;
+      _fresh.add(now);
+      return;
+    }
     if (t == TouchTarget.stick) {
       final c = stickCentre ?? l.stickRest, v = (at - c) / (TouchLayout.stickBase / 2);
       final d = v.distance;
@@ -149,6 +159,7 @@ class TouchControls {
     if (now == t) return;
     if (now == null) {
       _fingers.remove(id);
+      _slidOff.add(id);
     } else {
       _fingers[id] = now;
       _fresh.add(now);
@@ -157,6 +168,7 @@ class TouchControls {
 
   /// Finger [id] lifted (or was cancelled: a call, a system swipe): it lets go.
   void up(int id) {
+    _slidOff.remove(id);
     final t = _fingers.remove(id);
     if (t == TouchTarget.stick) {
       stick = Offset.zero;
@@ -167,6 +179,7 @@ class TouchControls {
   /// Let everything go (the match paused, the page hidden, the screen changed, the phone turned): nothing stays stuck.
   void releaseAll() {
     _fingers.clear();
+    _slidOff.clear();
     _fresh.clear();
     stick = Offset.zero;
     stickCentre = null;

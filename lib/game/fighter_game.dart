@@ -330,6 +330,11 @@ class FighterGame extends FlameGame with KeyboardEvents {
   double _keyRepeatLeft = 0;
   Set<LogicalKeyboardKey> _keysHeld = const {}; // the keys held now (from the last key event)
   bool _padsSeen = false; // a controller has shown up: until then the keys work exactly as before
+  int _seatedMatch = -1; // the 2 PLAYERS match the controllers were handed out for (match.playerMatchesBegun); -1: none
+
+  /// Shown on the pause box after a controller in use disconnected in 2 PLAYERS (null: nothing).
+  String? padLostNote;
+  static const String padLostMessage = 'Controller disconnected';
   bool _padsListening = false; // the fighters took the controllers last frame
   late final List<HeldButtons> _padHeld = List.filled(inputs.length, HeldButtons.none); // what each player's controllers held last frame
 
@@ -451,6 +456,14 @@ class FighterGame extends FlameGame with KeyboardEvents {
       flow.screen == Screen.playing && match.mode == GameMode.survival && !match.demo && !match.cpuVsCpu && lastInput == InputKind.touch;
   HeldButtons _touchHeld = HeldButtons.none;
   bool _touchWasShown = false, _touchLetGo = false;
+  bool _touchSteered = false; // the touch stick set player 1's input.stick (inside a station): clear it when let go
+
+  /// The touch stick no longer steers: put back what a controller holds this frame (null: nothing), never the touch's.
+  void _touchStickLetGo(PlayerInput input) {
+    if (!_touchSteered) return;
+    _touchSteered = false;
+    input.stick = Gamepads.stickOf(_padFramesOf(1));
+  }
 
   /// "Needs a keyboard or controllers" (2 PLAYERS or PARTY 2-4 chosen by touch with no controller): seconds left.
   double menuMessageLeft = 0;
@@ -491,6 +504,7 @@ class FighterGame extends FlameGame with KeyboardEvents {
         _touchHeld = HeldButtons.none;
         ((soloKeys.heldFrom(_keysHeld)) | Gamepads.heldOf(_padFramesOf(1))).writeTo(input); // let go: only what keys and pads still hold
       }
+      _touchStickLetGo(input);
       _touchWasShown = false;
       return;
     }
@@ -501,6 +515,7 @@ class FighterGame extends FlameGame with KeyboardEvents {
       touch.releaseAll();
       _touchHeld = HeldButtons.none;
       (soloKeys.heldFrom(_keysHeld) | Gamepads.heldOf(_padFramesOf(1))).writeTo(input);
+      _touchStickLetGo(input);
       flow.handleKey(FlowKey.back);
       return;
     }
@@ -515,7 +530,12 @@ class FighterGame extends FlameGame with KeyboardEvents {
       _touchHeld = held;
       (soloKeys.heldFrom(_keysHeld) | Gamepads.heldOf(_padFramesOf(1)) | held).writeTo(input);
     }
-    if (station != null && touch.stationStick != Offset.zero) input.stick = touch.stationStick; // (steers any way inside)
+    if (station != null && touch.stationStick != Offset.zero) {
+      input.stick = touch.stationStick; // (steers any way inside)
+      _touchSteered = true;
+    } else {
+      _touchStickLetGo(input);
+    }
     if (touch.active) flow.idle = 0; // (holding a button or the stick is playing)
     for (final t in presses) {
       switch (t) {
@@ -1956,6 +1976,7 @@ class FighterGame extends FlameGame with KeyboardEvents {
         repeat: _repeatScreens.contains(flow.screen),
         hintShowing: flow.screen == Screen.mainMenu);
     KeyChips.style = pads.style; // the controller chips show the labels of the pad that pressed last
+    _twoPlayerSeats();
     if (pads.frames.isNotEmpty) _padsSeen = true;
     if (!_padsSeen) return;
     if (pads.anyPress) {
@@ -1985,6 +2006,23 @@ class FighterGame extends FlameGame with KeyboardEvents {
       if (flow.screen != screen) break; // one screen change a frame (Circle and Square together: resume, not resume-and-pause)
     }
     _padsToFighters(pressesCount: !used);
+  }
+
+  /// 2 PLAYERS: the controllers are handed out when a match starts and kept until it ends (see Gamepads.seatTwoPlayers);
+  /// a controller in use that disconnects pauses the match, with [padLostMessage] on the pause box.
+  void _twoPlayerSeats() {
+    final going = match.mode == GameMode.twoPlayer && !match.demo && match.phase != MatchPhase.title && match.phase != MatchPhase.matchOver;
+    if (!going) {
+      if (_seatedMatch != -1) pads.unseat();
+      _seatedMatch = -1;
+    } else if (_seatedMatch != match.playerMatchesBegun) {
+      _seatedMatch = match.playerMatchesBegun;
+      pads.seatTwoPlayers(); // (a new match: worked out afresh)
+    } else if (pads.lostThisFrame.isNotEmpty) {
+      if (flow.screen == Screen.playing) flow.handleKey(FlowKey.back); // the normal pause box
+      if (flow.screen == Screen.paused) padLostNote = padLostMessage;
+    }
+    if (flow.screen != Screen.paused && !flow.settingsOverMatch) padLostNote = null; // (gone once the match goes on)
   }
 
   /// How to Play: a held Left or Right key flips on through the pages, with the menus' repeat timing.

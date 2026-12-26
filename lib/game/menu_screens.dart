@@ -512,6 +512,8 @@ class MenuScreens {
     for (final item in PauseItem.values) {
       _strip(canvas, item, MenuLayout.pauseStrip(item.index), item.index, item == flow.pauseChoice, ScreenFlow.pauseLabels[item]!, size: 31, delay: 0);
     }
+    final note = game.padLostNote; // (a controller in use disconnected in 2 PLAYERS)
+    if (note != null) MenuText.draw(canvas, note, Offset(640, c.bottom + 36), 28, const Color(0xFFFFEB3B), align: 0.5, bold: true);
   }
 
   void _stillThere(Canvas canvas) {

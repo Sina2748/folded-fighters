@@ -937,6 +937,7 @@ class Fighter extends PositionComponent with HasVisibility {
     _slide(away * (_airborne ? fanAirPush : fanPush), fanPushTime);
     state = FighterState.stunned;
     attackPhase = null;
+    _endSwing(); // (a swing cut short: its last one crumples the stick or fan)
     _stateTimer = fanPushTime;
     sinceBlown = 0;
   }
@@ -944,10 +945,17 @@ class Fighter extends PositionComponent with HasVisibility {
   /// Mid-dash: the moment the bodies touch, on the same floor or ledge (both
   /// on the ground), the other fighter is shoved, shield or not. Once per dash.
   /// Returns true if it shoved [other]. (The dash's one shove is marked by the caller, so one frame's dash can shove
-  /// everyone it runs into at once: Task 10.1, with more than two fighters.)
-  bool _tryShove(Fighter other) {
+  /// everyone it runs into at once: Task 10.1, with more than two fighters.) Never through a barrier or wall standing
+  /// between them, judged from [startX], where the dasher was at the start of the frame (a long frame's dash step can
+  /// reach past a thin one before the barrier stops it).
+  bool _tryShove(Fighter other, double startX) {
     if (_shovedThisDash || _airborne || other.isAirborne || other.state == FighterState.defeated) return false;
     if (standingLedge != other.standingLedge || !body.overlaps(other.body)) return false;
+    final lo = min(startX, other.position.x), hi = max(startX, other.position.x);
+    for (final b in solidBarriers) {
+      final r = b.rect(floorY);
+      if (r.right > lo && r.left < hi && r.top < body.bottom && r.bottom > body.top) return false; // (in between)
+    }
     other.shovedBy(this);
     onShove?.call(other);
     return true;
@@ -956,7 +964,7 @@ class Fighter extends PositionComponent with HasVisibility {
   /// Called when the other fighter's dash runs into this one: a [shoveDistance]
   /// slide away from them over [shoveTime], then [shoveRecovery] more before it
   /// can act. A blocked shove is still a shove, an attack winding up is
-  /// cancelled, held items stay held, and it never knocks anyone out by itself
+  /// cancelled, held items stay held (but a stick or fan in its last swing crumples), and it never knocks anyone out by itself
   /// (only what it pushes them into: tacks, a mine, off a ledge).
   void shovedBy(Fighter shover) {
     _sawRun = -1; // a shove stops the chainsaw
@@ -964,6 +972,7 @@ class Fighter extends PositionComponent with HasVisibility {
     _slide(away * shoveDistance, shoveTime);
     state = FighterState.stunned;
     attackPhase = null;
+    _endSwing(); // (a swing cut short: its last one crumples the stick or fan)
     _stateTimer = shoveTime + shoveRecovery;
     sinceShoved = 0;
   }
@@ -1037,7 +1046,7 @@ class Fighter extends PositionComponent with HasVisibility {
         position.x += (facingRight ? 1 : -1) * dashSpeed * dt;
         var shoved = false;
         for (final other in crowd) {
-          if (_tryShove(other)) shoved = true; // (everyone it runs into this frame)
+          if (_tryShove(other, startX)) shoved = true; // (everyone it runs into this frame)
         }
         if (shoved) _shovedThisDash = true;
         if (_stateTimer <= 0) state = FighterState.idle;
@@ -1503,6 +1512,11 @@ class Fighter extends PositionComponent with HasVisibility {
     attackPhase = null;
     state = FighterState.idle;
     _airAttack = false;
+    _endSwing();
+  }
+
+  /// A stick (or fan) swing is over, finished or cut short: if it was the last one, the item crumples.
+  void _endSwing() {
     if (_swingingStick && stickUses == 0) {
       _loseStick(); // that was the last swing: it crumples
     } else {

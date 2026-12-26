@@ -153,6 +153,7 @@ class Gamepads {
     _ids
       ..clear()
       ..addAll({for (final p in all) p.index: p.id});
+    _followSeats({for (final p in all) p.index});
     if (!_ids.containsKey(_lastPressed)) _lastPressed = null;
     final pads = ignore ? const <PadSnapshot>[] : all;
     final seen = <int>{};
@@ -198,6 +199,43 @@ class Gamepads {
 
   final Map<int, List<bool>> _rawBefore = {};
   final Map<int, String> _ids = {};
+
+  // --- 2 PLAYERS: who plays with which controller, kept for the whole match (see [seatTwoPlayers]) ---
+  Map<int, int>? _seats; // player (1 or 2) -> the browser slot of their controller; null: no 2 PLAYERS match going
+  Set<int> _present = {}; // the slots connected last frame
+
+  /// The players whose controller (in a 2 PLAYERS match, see [seatTwoPlayers]) disconnected this frame.
+  List<int> lostThisFrame = const [];
+
+  /// A 2 PLAYERS match starts: each player keeps the controller they have now (the first is player 1, the second
+  /// player 2, a lone one [oneControllerPlays]) until [unseat] or the next call.
+  void seatTwoPlayers() {
+    _seats = frames.length == 1 ? {oneControllerPlays: frames.first.index} : {for (var i = 0; i < min(2, frames.length); i++) i + 1: frames[i].index};
+  }
+
+  /// No 2 PLAYERS match going: the controllers are worked out from the list each frame again.
+  void unseat() => _seats = null;
+
+  /// Each frame: a controller in use that disconnected is reported ([lostThisFrame]); one that connects (new, or the
+  /// lost one back in another slot) takes the free player (one whose controller is gone first, then one with none).
+  void _followSeats(Set<int> present) {
+    final seats = _seats;
+    final lost = <int>[];
+    if (seats != null) {
+      for (final MapEntry(key: player, value: slot) in seats.entries) {
+        if (_present.contains(slot) && !present.contains(slot)) lost.add(player);
+      }
+      for (final slot in present.difference(_present).toList()..sort()) {
+        if (seats.containsValue(slot)) continue; // (its own controller, back in the same slot)
+        const order = [oneControllerPlays, 3 - oneControllerPlays];
+        final free = [for (final p in order) if (seats[p] != null && !present.contains(seats[p])) p].firstOrNull ??
+            [for (final p in order) if (seats[p] == null) p].firstOrNull;
+        if (free != null) seats[free] = slot;
+      }
+    }
+    lostThisFrame = lost;
+    _present = present;
+  }
   int? _lastPressed; // the pad that pressed something most recently
 
   /// The browser slot of the controller that pressed something most recently (null: none yet).
@@ -241,12 +279,15 @@ class Gamepads {
   bool get anyPress => frames.any((f) => f.anyPress);
 
   /// The controllers that drive player [player] (1 or 2) in [mode]: in 2 PLAYERS the first controller is
-  /// player 1 and the second player 2 (a lone one plays [oneControllerPlays]); in Survival all of them play 1.
+  /// player 1 and the second player 2 (a lone one plays [oneControllerPlays]), kept for the whole match once it starts
+  /// (see [seatTwoPlayers]); in Survival all of them play 1.
   List<PadFrame> padsFor(int player, GameMode mode) {
     switch (mode) {
       case GameMode.survival:
         return player == 1 ? frames : const [];
       case GameMode.twoPlayer:
+        final seats = _seats;
+        if (seats != null) return framesOf(seats[player]); // (a match going: each keeps their own)
         if (frames.length == 1) return player == oneControllerPlays ? frames : const [];
         final i = player - 1;
         return i < frames.length ? [frames[i]] : const [];
