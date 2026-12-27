@@ -65,8 +65,9 @@ abstract final class MenuLayout {
   static const double settingsBarsX = 744, settingsValueX = 904;
   static const Offset settingsHelp = Offset(640, 592);
 
-  // Pause: the card and its four strips.
+  // Pause: the card and its four strips (three when the staff panel hides SETTINGS: the card ends as far under them).
   static const Rect pauseCard = Rect.fromLTWH(400, 110, 480, 500);
+  static Rect pauseCardFor(int strips) => strips == 4 ? pauseCard : Rect.fromLTWH(400, 110, 480, 500 - (4 - strips) * 88.0);
   static Rect pauseStrip(int i) => Rect.fromLTWH(451, 218 + i * 88.0, 378, 72);
 
   // Results: two strips side by side at the bottom.

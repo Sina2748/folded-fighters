@@ -516,10 +516,10 @@ class ScreenFlow {
       case Screen.paused:
         switch (key) {
           case FlowKey.up:
-            pauseChoice = PauseItem.values[(pauseChoice.index - 1) % PauseItem.values.length];
+            _movePause(-1);
             _sound(Sfx.uiMove);
           case FlowKey.down:
-            pauseChoice = PauseItem.values[(pauseChoice.index + 1) % PauseItem.values.length];
+            _movePause(1);
             _sound(Sfx.uiMove);
           case FlowKey.back:
             screen = Screen.playing; // Esc again: resume
@@ -640,6 +640,18 @@ class ScreenFlow {
   }
 
   /// Up or Down on the main menu: the next line showing, round and round.
+  /// The pause box's lines now, top to bottom: SETTINGS only while the staff panel shows it on the main menu.
+  List<PauseItem> get pauseItems => [
+        for (final item in PauseItem.values)
+          if (item != PauseItem.settings || staff.isShown(MenuItem.settings)) item,
+      ];
+
+  /// Up or Down in the pause box: the next line showing, round and round.
+  void _movePause(int step) {
+    final items = pauseItems, at = items.indexOf(pauseChoice);
+    pauseChoice = items[((at < 0 ? 0 : at) + step) % items.length];
+  }
+
   void _moveMenu(int step) {
     final items = staff.menuItems;
     menuChoice = items[(items.indexOf(menuChoice) + step) % items.length];
@@ -684,8 +696,8 @@ class ScreenFlow {
   bool pointAt(Object choice) {
     idle = 0;
     final changed = switch (choice) {
-      MenuItem c when screen == Screen.mainMenu && c != menuChoice => (menuChoice = c) == c,
-      PauseItem c when screen == Screen.paused && c != pauseChoice => (pauseChoice = c) == c,
+      MenuItem c when screen == Screen.mainMenu && c != menuChoice && staff.isShown(c) => (menuChoice = c) == c,
+      PauseItem c when screen == Screen.paused && c != pauseChoice && pauseItems.contains(c) => (pauseChoice = c) == c,
       ResultsItem c when screen == Screen.results && c != resultsChoice => (resultsChoice = c) == c,
       SettingsLine c when screen == Screen.settings && c != settingsChoice => (settingsChoice = c) == c,
       _ => false,
@@ -741,7 +753,9 @@ class ScreenFlow {
   }
 
   /// SETTINGS from the main menu or the pause box ([from]); its first row highlighted.
+  /// Never while the staff panel hides SETTINGS.
   void openSettings({Screen from = Screen.mainMenu}) {
+    if (!staff.isShown(MenuItem.settings)) return;
     settingsFrom = from;
     settingsChoice = SettingsLine.sound;
     screen = Screen.settings;

@@ -4,7 +4,7 @@ Every release to prod gets a version number and a short list of what changed.
 Newest first. See [version.dart](lib/game/version.dart) for how the numbers work.
 
 ## Unreleased (on QA, coming in the next release)
-- New STAFF panel on the main menu (mouse only, never on phones): choose which menu lines show (any of them, as long as one game mode stays), simple fights without items and stations, how fast the game goes back to the title, PARTY to 2 or 3 wins, open the high scores in their own window, and clear the scores (it asks first). If the browser can't save, the panel says so.
+- New STAFF panel on the main menu (mouse only, never on phones): choose which menu lines show (any of them, as long as one game mode stays; hiding SETTINGS hides it in the pause box too), simple fights without items and stations, how fast the game goes back to the title, PARTY to 2 or 3 wins, open the high scores in their own window, and clear the scores (it asks first). If the browser can't save, the panel says so.
 - On a phone, a station stops steering when you lift your finger, and a finger that slides off a button and back presses it again.
 - In 2 PLAYERS, each controller stays with its player for the whole match. If one disconnects, the game pauses and says so.
 - A dash can no longer push someone through a wall.

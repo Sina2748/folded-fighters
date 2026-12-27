@@ -14,6 +14,7 @@ import 'package:reflex_fighters/game/menu.dart';
 import 'package:reflex_fighters/game/menu_art.dart';
 import 'package:reflex_fighters/game/menu_pointer.dart' show InputKind;
 import 'package:reflex_fighters/game/screens.dart';
+import 'package:reflex_fighters/game/settings.dart';
 import 'package:reflex_fighters/game/sounds.dart';
 import 'package:reflex_fighters/game/staff_settings.dart';
 
@@ -767,6 +768,137 @@ void main() {
       leaveStaff(g);
       g.update(dt);
       expect((g.askingToClear, clearLabel(g), g.flow.leaderboard.entries.length), (false, 'CLEAR HIGH SCORES', 1));
+    });
+  });
+
+  group('SETTINGS hidden: the pause box too', () {
+    /// Hide SETTINGS in the STAFF panel (with the mouse), back on the main menu.
+    void hideSettings(FighterGame g) {
+      if (g.flow.screen == Screen.title) {
+        toMenu(g);
+      } else {
+        g.flow.labShow(Screen.mainMenu);
+        run(g, ScreenFlow.keyGuardTime + dt);
+      }
+      toStaff(g);
+      tick(g, MenuItem.settings);
+      leaveStaff(g);
+    }
+
+    /// Into a match in [mode] and the pause box, its guard over.
+    void pauseIn(FighterGame g, GameMode mode) {
+      g.flow.labShow(Screen.mainMenu);
+      g.match.labStartMatch(mode);
+      g.flow.labFollowMatch();
+      untilFighting(g);
+      g.flow.handleKey(FlowKey.back);
+      expect(g.flow.screen, Screen.paused);
+      run(g, ScreenFlow.keyGuardTime + dt);
+      draw(g);
+    }
+
+    const three = [PauseItem.resume, PauseItem.restart, PauseItem.mainMenu];
+
+    testWithGame<FighterGame>('three lines closing the gap in a shorter card, in 1 PLAYER, 2 PLAYERS and PARTY; no button where SETTINGS was',
+        newGame, (g) async {
+      await g.ready();
+      hideSettings(g);
+      for (final mode in [GameMode.survival, GameMode.twoPlayer, GameMode.party]) {
+        pauseIn(g, mode);
+        expect(g.flow.pauseItems, three, reason: '$mode');
+        expect(hitIds(g), three, reason: '$mode');
+        for (final (i, h) in g.menuHits.indexed) {
+          expect(h.rect, MenuLayout.touch(MenuLayout.pauseStrip(i), right: 10), reason: '$mode ${h.id} in strip $i');
+        }
+        final card = MenuLayout.pauseCardFor(3), full = MenuLayout.pauseCard;
+        expect(card.bottom - MenuLayout.pauseStrip(2).bottom, full.bottom - MenuLayout.pauseStrip(3).bottom, reason: 'the same room under the last');
+        expect(card.top, full.top);
+        click(g, MenuLayout.pauseStrip(3).center); // where SETTINGS' old fourth strip was: nothing
+        expect(g.flow.screen, Screen.paused, reason: '$mode');
+      }
+    });
+
+    testWithGame<FighterGame>('keys, mouse and a finger skip it; the highlight never lands on it; SETTINGS never opens', newGame, (g) async {
+      await g.ready();
+      hideSettings(g);
+      pauseIn(g, GameMode.twoPlayer);
+      final seen = <PauseItem>[];
+      for (var i = 0; i < 3; i++) {
+        g.flow.handleKey(FlowKey.down);
+        seen.add(g.flow.pauseChoice);
+      }
+      expect(seen, [PauseItem.restart, PauseItem.mainMenu, PauseItem.resume]);
+      g.flow.handleKey(FlowKey.up);
+      expect(g.flow.pauseChoice, PauseItem.mainMenu);
+      expect(g.flow.pointAt(PauseItem.settings), isFalse);
+      expect(g.flow.pauseChoice, PauseItem.mainMenu);
+      g.flow.openSettings(from: Screen.paused);
+      expect(g.flow.screen, Screen.paused, reason: 'no way into SETTINGS');
+
+      hover(g, MenuLayout.pauseStrip(1).center + const Offset(0, -5));
+      hover(g, MenuLayout.pauseStrip(1).center);
+      expect(g.flow.pauseChoice, PauseItem.restart);
+      click(g, MenuLayout.pauseStrip(2).center); // the mouse: the third line is QUIT TO MENU now
+      expect(g.flow.screen, Screen.mainMenu);
+
+      pauseIn(g, GameMode.survival); // a finger, as on a phone
+      click(g, MenuLayout.pauseStrip(2).center, touch: true);
+      expect(g.flow.screen, Screen.mainMenu);
+    });
+
+    testWithGame<FighterGame>('a controller skips it too', newPadGame, (g) async {
+      await g.ready();
+      hideSettings(g);
+      pauseIn(g, GameMode.twoPlayer);
+      final seen = <PauseItem>[];
+      for (var i = 0; i < 3; i++) {
+        padTap(g, 13);
+        run(g, 0.3);
+        seen.add(g.flow.pauseChoice);
+      }
+      expect(seen, [PauseItem.restart, PauseItem.mainMenu, PauseItem.resume]);
+    });
+
+    testWithGame<FighterGame>('shown: the pause box exactly as before; BACK TO NORMAL SETTINGS brings the line back', newGame, (g) async {
+      await g.ready();
+      pauseIn(g, GameMode.twoPlayer);
+      expect(hitIds(g), PauseItem.values);
+      for (final (i, h) in g.menuHits.indexed) {
+        expect(h.rect, MenuLayout.touch(MenuLayout.pauseStrip(i), right: 10));
+      }
+      expect(MenuLayout.pauseCardFor(4), MenuLayout.pauseCard);
+      for (var i = 0; i < 4; i++) {
+        g.flow.handleKey(FlowKey.down);
+      }
+      expect(g.flow.pauseChoice, PauseItem.resume, reason: 'four lines round');
+
+      hideSettings(g);
+      pauseIn(g, GameMode.twoPlayer);
+      expect(hitIds(g), three);
+      g.flow.labShow(Screen.mainMenu);
+      run(g, 0.5);
+      toStaff(g);
+      press(g, Action.reset);
+      leaveStaff(g);
+      pauseIn(g, GameMode.twoPlayer);
+      expect(hitIds(g), PauseItem.values);
+      click(g, MenuLayout.pauseStrip(2).center);
+      expect((g.flow.screen, g.flow.settingsOverMatch), (Screen.settings, true));
+    });
+
+    testWithGame<FighterGame>('the choices made in SETTINGS stay as they are while it is hidden', newGame, (g) async {
+      await g.ready();
+      final before = {for (final item in SettingItem.values) item: g.flow.settings.valueOf(item)};
+      g.flow.settings.setValue(SettingItem.music, 1);
+      g.flow.settings.setValue(SettingItem.shake, 0);
+      final set = {for (final item in SettingItem.values) item: g.flow.settings.valueOf(item)};
+      expect(set, isNot(before));
+      hideSettings(g);
+      pauseIn(g, GameMode.survival);
+      g.flow.handleKey(FlowKey.back);
+      run(g, 2);
+      expect({for (final item in SettingItem.values) item: g.flow.settings.valueOf(item)}, set);
+      expect(g.menuCalm, isTrue, reason: 'SCREEN SHAKE OFF still calms the menus');
     });
   });
 }

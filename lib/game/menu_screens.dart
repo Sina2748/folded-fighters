@@ -220,8 +220,8 @@ class MenuScreens {
         if (f.party.canStart) out.add(MenuHit('start', MenuLayout.touch(MenuLayout.partyStart, right: 10), choose: f.pointPartyStart));
         back();
       case Screen.paused:
-        for (final item in PauseItem.values) {
-          out.add(MenuHit(item, MenuLayout.touch(MenuLayout.pauseStrip(item.index), right: 10), choose: () => game.chooseFromPause(item), highlight: () => f.pointAt(item)));
+        for (final (i, item) in f.pauseItems.indexed) {
+          out.add(MenuHit(item, MenuLayout.touch(MenuLayout.pauseStrip(i), right: 10), choose: () => game.chooseFromPause(item), highlight: () => f.pointAt(item)));
         }
       case Screen.results:
         if (game.match.mode == GameMode.party) {
@@ -605,12 +605,12 @@ class MenuScreens {
   void _pause(Canvas canvas) {
     MenuArt.fillView(canvas, const Color(0x99050A10));
     final u = calm ? 1.0 : MenuArt.overshoot(flow.screenAge / MenuTiming.pauseOpen);
-    final c = MenuLayout.pauseCard, h = c.height * max(0.02, u);
+    final items = flow.pauseItems, c = MenuLayout.pauseCardFor(items.length), h = c.height * max(0.02, u);
     MenuArt.card(canvas, Rect.fromCenter(center: c.center, width: c.width, height: h), const Color(0xFF132235), MenuColours.paperLight);
     if (u < 0.9) return;
     MenuText.draw(canvas, 'PAUSED', const Offset(640, 166), 54, MenuColours.white, align: 0.5, bold: true, display: true);
-    for (final item in PauseItem.values) {
-      _strip(canvas, item, MenuLayout.pauseStrip(item.index), item.index, item == flow.pauseChoice, ScreenFlow.pauseLabels[item]!, size: 31, delay: 0);
+    for (final (i, item) in items.indexed) {
+      _strip(canvas, item, MenuLayout.pauseStrip(i), i, item == flow.pauseChoice, ScreenFlow.pauseLabels[item]!, size: 31, delay: 0);
     }
     final note = game.padLostNote; // (a controller in use disconnected in 2 PLAYERS)
     if (note != null) MenuText.draw(canvas, note, Offset(640, c.bottom + 36), 28, const Color(0xFFFFEB3B), align: 0.5, bold: true);
