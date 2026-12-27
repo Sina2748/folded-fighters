@@ -11,6 +11,7 @@ Newest first. See [version.dart](lib/game/version.dart) for how the numbers work
 - Being pushed during the last swing of a stick now leaves your hands free.
 - Items no longer appear next to a spike wall on a ledge.
 - In 1 PLAYER, the first three fights of every run are in easy arenas without stations.
+- Standing in front of a ready station shows which key to hold to get in (S, Down or the controller's down button). Each player sees it until they have got in twice in a match or 1 PLAYER run. Not on phones, which have their GET IN button.
 
 ## 0.28.0 (26 Dec 2026)
 - When a quadcopter wins the round it stays in the air and dances with its pilot, bobbing up and down, instead of disappearing.

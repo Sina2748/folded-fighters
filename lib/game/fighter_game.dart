@@ -28,6 +28,7 @@ import 'first_match_keys.dart';
 import 'follow_camera.dart';
 import 'gamepad.dart';
 import 'gas.dart';
+import 'get_in_hint.dart';
 import 'hazards.dart';
 import 'how_to_play.dart';
 import 'items.dart';
@@ -478,6 +479,113 @@ class FighterGame extends FlameGame with KeyboardEvents {
   double menuMessageLeft = 0;
   static const double menuMessageTime = 2;
   static const String needsKeysMessage = 'Needs a keyboard or controllers';
+
+  // --- How to get into a station (see GetInHint) ---
+
+  /// How often each player (1 to 4) got into a station in this match or 1 PLAYER run, and the match they count for.
+  final List<int> _getIns = [0, 0, 0, 0];
+  int _getInsFor = -1;
+
+  /// For each station (in match.stations.all order): its label now (0: none) and how far it has faded in.
+  List<StationState> _hintStations = const [];
+  List<int> _hintCode = const [];
+  List<double> _hintFade = const [];
+
+  void _syncGetIns() {
+    if (_getInsFor == match.playerMatchesBegun) return;
+    _getInsFor = match.playerMatchesBegun; // (a new match or run: the hints come back)
+    _getIns.fillRange(0, _getIns.length, 0);
+  }
+
+  void _countGetIn(Fighter f) {
+    if (match.demo || match.isCpu(f)) return;
+    _syncGetIns();
+    final player = match.playerOf(f);
+    if (player >= 1 && player <= _getIns.length) _getIns[player - 1]++;
+  }
+
+  /// Player [player]'s key for getting in, and its controller's look: PARTY by the slot's own input; otherwise a
+  /// controller if this player has one (1 PLAYER: and pressed it last), else its keys.
+  (GetInKey, PadStyle?) _getInKeyOf(int player) {
+    if (match.mode == GameMode.party) {
+      final src = player <= flow.party.slots.length ? flow.party.slots[player - 1].source : null;
+      return switch (src?.kind) {
+        SourceKind.pad => (GetInKey.pad, pads.styleOf(src!.pad)),
+        SourceKind.keysB => (GetInKey.keysB, null),
+        _ => (GetInKey.keysA, null),
+      };
+    }
+    final frames = _padFramesOf(player);
+    if (frames.isNotEmpty && (match.mode != GameMode.survival || lastInput == InputKind.pad)) return (GetInKey.pad, pads.styleOf(frames.first.index));
+    return (player == 1 ? GetInKey.keysA : GetInKey.keysB, null);
+  }
+
+  final List<GetInKey> _hintKeys = []; // (reused each frame)
+
+  /// Each frame: which stations show the hint, for whom, and its fade. Only for human players who could get in right
+  /// now (in front, the station ready, free to get in: the phone's GET IN check), fewer than GetInHint.maxGetIns
+  /// times in; never in the demo or after a touch. While paused it stays as it is.
+  void _updateGetInHints(double dt) {
+    _syncGetIns();
+    final stations = match.stations, all = stations.all;
+    if (!identical(all, _hintStations)) {
+      _hintStations = all;
+      _hintCode = List.filled(all.length, 0);
+      _hintFade = List.filled(all.length, 0);
+    }
+    if (flow.screen != Screen.playing) {
+      if (flow.screen == Screen.paused || flow.screen == Screen.controls || flow.screen == Screen.stillThere || flow.settingsOverMatch) return;
+      _hintCode.fillRange(0, _hintCode.length, 0);
+      _hintFade.fillRange(0, _hintFade.length, 0);
+      return;
+    }
+    final on = !match.demo && !match.cpuVsCpu && lastInput != InputKind.touch && match.phase == MatchPhase.fighting;
+    for (var i = 0; i < all.length; i++) {
+      final s = all[i];
+      _hintKeys.clear();
+      PadStyle? style;
+      if (on && s.ready) {
+        for (final f in fighters) {
+          if (match.isCpu(f) || !identical(stations.at(f), s) || !f.canEnterStation || stations.stateOf(f) != null) continue;
+          final player = match.playerOf(f);
+          if (player < 1 || player > _getIns.length || _getIns[player - 1] >= GetInHint.maxGetIns) continue;
+          final (key, pad) = _getInKeyOf(player);
+          _hintKeys.add(key);
+          style ??= pad;
+        }
+      }
+      final code = GetInHint.code(_hintKeys, style ?? pads.style);
+      _hintFade[i] = code == 0 ? 0 : min(1, _hintFade[i] + dt / GetInHint.fadeInTime);
+      _hintCode[i] = code;
+    }
+  }
+
+  /// The hints showing now: each station's label (as the keys it shows) and its opacity (the tests).
+  List<(StationState, List<GetInKey>, double)> get getInHints => [
+        for (var i = 0; i < _hintStations.length; i++)
+          if (_hintCode[i] != 0 && _hintFade[i] > 0) (_hintStations[i], GetInHint.keysOf(_hintCode[i]), _hintFade[i]),
+      ];
+
+  /// Where station [s]'s hint is drawn now, in world px (null: none showing), for the tests.
+  Rect? getInHintRect(StationState s) {
+    final i = _hintStations.indexOf(s);
+    if (i < 0 || _hintCode[i] == 0 || _hintFade[i] <= 0) return null;
+    final (_, size) = GetInHint.label(_hintCode[i]);
+    final at = _getInHintAt(s, size.height), z = camera.viewfinder.zoom;
+    return Rect.fromLTWH(at.dx - size.width / z / 2, at.dy - size.height / z, size.width / z, size.height / z);
+  }
+
+  Offset _getInHintAt(StationState s, double labelHeight) {
+    final r = s.station.rect(floorY);
+    return GetInHint.at(
+        x: r.center.dx,
+        boothTop: r.top,
+        headTop: s.station.surfaceY(floorY) - Fighter.bodyHeight,
+        ringY: r.top - rechargeRingAbove,
+        labelHeight: labelHeight,
+        visibleTop: followCamera.visible.top,
+        zoom: camera.viewfinder.zoom);
+  }
 
   // --- The staff panel (see StaffSettings) ---
 
@@ -1399,8 +1507,12 @@ class FighterGame extends FlameGame with KeyboardEvents {
     world.add(_StationFronts(this));
     world.add(_StationShots(this));
     world.add(_StrikeCrosshairs(this));
+    world.add(_GetInHints(this));
     match.stations
-      ..onEnter = ((_, _) => _play(Sfx.stationEnter))
+      ..onEnter = ((f, _) {
+        _play(Sfx.stationEnter);
+        _countGetIn(f);
+      })
       ..onMissileLaunch = ((_) => _play(Sfx.missile))
       ..onLeave = ((_, _) => _play(Sfx.stationExit))
       ..onReady = ((_) => _play(Sfx.readyDing))
@@ -1783,6 +1895,7 @@ class FighterGame extends FlameGame with KeyboardEvents {
     if (_builderTest && match.phase == MatchPhase.title) endBuilderTest(); // (the test match went back to the title by itself)
     final wasDemo = flow.demoRunning;
     flow.update(gameDt); // moves the match on, unless it is paused
+    _updateGetInHints(gameDt);
     if (wasDemo && !flow.demoRunning) _clearEffects();
     if (flow.screen != _soundScreen) {
       _soundScreen = flow.screen;
@@ -4831,5 +4944,23 @@ class _ArenaName extends Component {
     _style.render(canvas, text, Vector2(left + flagW, 0), anchor: Anchor.centerLeft);
     if (opacity < 1) canvas.restore();
     canvas.restore();
+  }
+}
+
+/// How to get into a station (see GetInHint): the labels over ready booths, in front of the fighters.
+class _GetInHints extends PositionComponent with FightOnly {
+  _GetInHints(this.game) : super(priority: 6);
+  @override
+  final FighterGame game;
+
+  @override
+  void render(Canvas canvas) {
+    final z = game.camera.viewfinder.zoom;
+    for (var i = 0; i < game._hintStations.length; i++) {
+      final code = game._hintCode[i], fade = game._hintFade[i];
+      if (code == 0 || fade <= 0) continue;
+      final (_, size) = GetInHint.label(code);
+      GetInHint.draw(canvas, code, game._getInHintAt(game._hintStations[i], size.height), z, fade);
+    }
   }
 }
