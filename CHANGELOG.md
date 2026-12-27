@@ -4,6 +4,7 @@ Every release to prod gets a version number and a short list of what changed.
 Newest first. See [version.dart](lib/game/version.dart) for how the numbers work.
 
 ## Unreleased (on QA, coming in the next release)
+- New STAFF panel on the main menu (mouse only, never on phones): choose which menu lines show (any of them, as long as one game mode stays), simple fights without items and stations, how fast the game goes back to the title, PARTY to 2 or 3 wins, open the high scores in their own window, and clear the scores (it asks first). If the browser can't save, the panel says so.
 
 ## 0.28.0 (26 Dec 2026)
 - When a quadcopter wins the round it stays in the air and dances with its pilot, bobbing up and down, instead of disappearing.

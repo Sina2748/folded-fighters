@@ -41,6 +41,17 @@ abstract final class MenuLayout {
   static const Offset menuLogo = Offset(86, 96);
   static const double menuLogoSize = 66;
   static Rect menuStrip(int i) => Rect.fromLTWH(80, 176 + i * 80.0, 410, 70);
+  static const Rect staffButton = Rect.fromLTWH(80, 666, 110, 34); // small, under the strips (the mouse only)
+
+  // The staff panel: the menu's six tick boxes on the left, the six other options on the right; under them CLEAR HIGH
+  // SCORES' YES and NO (away from its row, so a double click on it never lands on YES), BACK and the help line.
+  // (Six rows a side fill it: for more, make the 74 and the 62 smaller.)
+  static const double staffHeadY = 142;
+  static Rect staffRow(int i) => Rect.fromLTWH(100, 166 + i * 74.0, 480, 62);
+  static Rect staffAction(int i) => Rect.fromLTWH(640, 166 + i * 74.0, 540, 62);
+  static const Rect staffYes = Rect.fromLTWH(880, 610, 140, 52), staffNo = Rect.fromLTWH(1040, 610, 140, 52);
+  static const Offset staffHelp = Offset(700, 690);
+
   static const double stageFloorY = 566, stageLeft = 560;
   static const double stageFighterSize = 1.45; // the stage fighters on every menu line (1 PLAYER, 2 PLAYERS, PARTY 2-4, HOW TO PLAY): one size
   static const Offset menuHelp = Offset(920, 636);
@@ -162,6 +173,26 @@ abstract final class MenuArt {
       ..addPolygon(pts, true);
     canvas.drawPath(_path, paint);
   }
+
+  /// A tick box, 36 x 36, its middle at [c]: ticked or empty.
+  static void tickBox(Canvas canvas, Offset c, bool ticked) {
+    final r = Rect.fromCenter(center: c, width: 36, height: 36);
+    canvas.drawRect(r, _tickBack);
+    canvas.drawRect(r, _tickEdge);
+    if (!ticked) return;
+    canvas.drawLine(c + const Offset(-10, 0), c + const Offset(-3, 8), _tickMark);
+    canvas.drawLine(c + const Offset(-3, 8), c + const Offset(11, -9), _tickMark);
+  }
+
+  static final Paint _tickBack = Paint()..color = MenuColours.background;
+  static final Paint _tickEdge = Paint()
+    ..color = MenuColours.cream
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 3;
+  static final Paint _tickMark = Paint()
+    ..color = MenuColours.barOn
+    ..strokeWidth = 6
+    ..strokeCap = StrokeCap.round;
 
   /// The paper strip: its top right corner folded over ([fold] of its height), a hard shadow, one faint crease (the
   /// lower part a little darker). [chosen]: cream with ink text and the blue pointer in front of the label. [open]

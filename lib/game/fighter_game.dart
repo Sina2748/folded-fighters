@@ -16,6 +16,7 @@ import 'frame_time.dart' as frame;
 import 'arena_builder.dart';
 import 'arenas.dart';
 import 'bomb.dart';
+import 'board_window.dart' as board_window;
 import 'browser_store.dart';
 import 'controls.dart';
 import 'dart.dart';
@@ -39,6 +40,7 @@ import 'scale.dart';
 import 'screens.dart';
 import 'sounds.dart';
 import 'station_art.dart';
+import 'staff_settings.dart';
 import 'stations.dart';
 import 'test_lab.dart';
 import 'camera_fx.dart';
@@ -396,7 +398,14 @@ class FighterGame extends FlameGame with KeyboardEvents {
     };
     if (phase == null) return;
     final kind = event.kind == g.PointerDeviceKind.touch || event.kind == g.PointerDeviceKind.stylus ? InputKind.touch : InputKind.mouse;
+    if (kind == InputKind.touch && phase == PointerPhase.down) staffMouse = false;
+    if (kind == InputKind.mouse && phase != PointerPhase.cancel) {
+      final at = event.localPosition, was = _mouseAt;
+      _mouseAt = at;
+      if (phase != PointerPhase.move || (was != null && (at - was).distance > 0.5)) staffMouse = true; // (a click, or a real move)
+    }
     if (phase == PointerPhase.down) {
+      _pressedAt = _staffClock;
       sounds.unlock(); // (a click or tap lets the browser play sound too, like a key)
       lastInput = kind;
       if (!builderOpen) refocus?.call(); // (a click mustn't take the keyboard away from the game; not in the builder's own fields)
@@ -469,6 +478,117 @@ class FighterGame extends FlameGame with KeyboardEvents {
   double menuMessageLeft = 0;
   static const double menuMessageTime = 2;
   static const String needsKeysMessage = 'Needs a keyboard or controllers';
+
+  // --- The staff panel (see StaffSettings) ---
+
+  /// Its help line's message, and how many seconds it still shows.
+  String staffNote = '';
+  double staffNoteLeft = 0;
+  static const double staffNoteTime = 3;
+  static const String lastModeNote = 'One game mode has to stay on the menu.';
+  static const String boardBlockedNote = 'The browser blocked it: allow pop-ups for this page.';
+  static const String resetNote = 'Everything here is back to normal.';
+  static const String clearedNote = 'The high scores are cleared.';
+  static const String simpleNote = 'No items, no stations, only easy arenas.';
+  static const String saveFailedNote = 'Could not save on this browser';
+  static const String clearFailedNote = 'Could not clear the scores on this browser';
+
+  /// The main menu's STAFF button shows: a real mouse move or click shows it, a touch hides it; a key or a controller
+  /// never changes it (and never reaches it).
+  bool staffMouse = !startsWithTouch;
+  Offset? _mouseAt; // where the mouse was last (a move to the same spot is no real move)
+
+  void _staffSay(String note) {
+    staffNote = note;
+    staffNoteLeft = staffNoteTime;
+  }
+
+  /// Opens the high scores in their own window (a test puts its own in).
+  bool Function() openBoardWindow = board_window.openBoardWindow;
+
+  void openBoard() {
+    if (flow.ignoringKeys) return;
+    flow.idle = 0;
+    if (!openBoardWindow()) _staffSay(boardBlockedNote);
+  }
+
+  void staffToggle(MenuItem item) {
+    if (flow.ignoringKeys) return;
+    staffNoteLeft = 0;
+    if (!flow.staffToggle(item)) return _staffSay(lastModeNote);
+    _sayIfNotSaved();
+  }
+
+  /// The staff panel's last change didn't stick in the browser: say so (over any other message).
+  void _sayIfNotSaved() {
+    if (flow.staff.saveFailed) _staffSay(saveFailedNote);
+  }
+
+  void staffReset() {
+    if (flow.ignoringKeys) return;
+    askingToClear = false;
+    flow.staffReset();
+    _useStaffSettings();
+    _staffSay(resetNote);
+    _sayIfNotSaved();
+  }
+
+  /// SIMPLE FIGHTS on or off.
+  void staffSimpleFights() => _staffChange(flow.staff.toggleSimpleFights, () => flow.staff.simpleFights ? simpleNote : null);
+
+  /// BACK TO TITLE AFTER: the next number of seconds.
+  void staffIdle() => _staffChange(flow.staff.nextIdleSeconds);
+
+  /// PARTY 2-4: FIRST TO WIN: the next number of round wins.
+  void staffPartyWins() => _staffChange(flow.staff.nextPartyWins);
+
+  void _staffChange(void Function() change, [String? Function()? note]) {
+    if (flow.ignoringKeys) return;
+    change();
+    flow.staffClicked();
+    _useStaffSettings();
+    staffNoteLeft = 0;
+    if (note?.call() case final text?) _staffSay(text);
+    _sayIfNotSaved();
+  }
+
+  /// CLEAR HIGH SCORES was clicked: the row asks "ARE YOU SURE?" (until YES, NO, or leaving the panel).
+  bool askingToClear = false;
+  static const double askGuardTime = 0.5; // YES counts only if pressed and let go this long after the question appears
+
+  /// Seconds the game has run, when the question appeared, and when a mouse button or finger last went down.
+  double _staffClock = 0, _askedAt = 0, _pressedAt = double.negativeInfinity;
+
+  void staffAskClear() {
+    if (flow.ignoringKeys) return;
+    askingToClear = true;
+    _askedAt = _staffClock;
+    staffNoteLeft = 0;
+    flow.staffClicked();
+  }
+
+  void staffDontClear() {
+    askingToClear = false;
+    flow.staffClicked();
+  }
+
+  void staffClearScores() {
+    if (_staffClock - _askedAt < askGuardTime || _pressedAt - _askedAt < askGuardTime) return; // (a press begun too soon too)
+    askingToClear = false;
+    flow.staffClicked();
+    if (!flow.leaderboard.clear()) return _staffSay(clearFailedNote); // (still saved: they stay on the board)
+    match.run.resetBest(); // ("Best run" on the game over screen too)
+    _staffSay(clearedNote);
+  }
+
+  /// Hand the staff panel's choices to the match (at the start, and after each change).
+  void _useStaffSettings() {
+    final staff = flow.staff;
+    match.partyWins = staff.partyWins;
+    if (match.simpleFights == staff.simpleFights) return;
+    match.simpleFights = staff.simpleFights;
+    match.arenas = Arenas.shuffled(Random(), from: staff.simpleFights ? Arenas.easy : null);
+  }
 
   /// The point of the 1280 x 720 view [view] on the window (the touch layer puts PAUSE under the PRISM label).
   Offset windowPoint(Offset view) {
@@ -626,6 +746,9 @@ class FighterGame extends FlameGame with KeyboardEvents {
     _menuDt = dt;
     _updateFps(dt);
     menuMessageLeft = max(0, menuMessageLeft - dt);
+    staffNoteLeft = max(0, staffNoteLeft - dt);
+    _staffClock += dt;
+    if (flow.screen != Screen.staff) askingToClear = false;
     menuMotion.update(dt, flow, calm: menuCalm);
     if (flow.screen == Screen.mainMenu) {
       stageScenes.update(dt, flow.menuChoice, calm: menuCalm);
@@ -980,7 +1103,7 @@ class FighterGame extends FlameGame with KeyboardEvents {
   static MusicTrack? musicFor(Screen s, {bool overMatch = false}) => switch (s) {
         Screen.playing || Screen.paused || Screen.controls || Screen.stillThere => MusicTrack.fight,
         Screen.settings => overMatch ? MusicTrack.fight : MusicTrack.menu,
-        Screen.mainMenu || Screen.howToPlay || Screen.leaderboard || Screen.initials || Screen.results || Screen.join => MusicTrack.menu,
+        Screen.mainMenu || Screen.howToPlay || Screen.leaderboard || Screen.initials || Screen.results || Screen.join || Screen.staff => MusicTrack.menu,
         Screen.title => null,
       };
 
@@ -1216,10 +1339,12 @@ class FighterGame extends FlameGame with KeyboardEvents {
     _readShakeSetting(); // ...and SCREEN SHAKE (rf_shake)
     _readRumbleSetting(); // ...and CONTROLLER RUMBLE (rf_rumble)
     flow = ScreenFlow(match,
+        staff: StaffSettings(store), // the staff panel's choices (kept on this computer)
         settings: LinkedSettings(get: _settingNow, set: _setSetting, defaults: _settingDefault),
         onSound: (sfx) => sounds.play(sfx, force: true), // (a click is the player's own)
         leaderboard: leaderboard);
     match.arenas = Arenas.shuffled(Random()); // a new order each time the page opens (no two of a country in a row)
+    _useStaffSettings(); // (SIMPLE FIGHTS: only the easy ones)
     match.useArenas(); // the arenas loop: 2 PLAYERS by round, Survival by opponent, the demo by match
     lab = TestLab(match, flow: flow, componentCount: () => componentCount, setArena: setArena, store: store, openBuilder: openBuilder, sounds: sounds,
         cameraFx: _labCameraFx, trauma: () => fx.trauma);
@@ -2190,6 +2315,7 @@ class _Screens extends PositionComponent {
       case Screen.leaderboard:
       case Screen.title:
       case Screen.mainMenu:
+      case Screen.staff:
       case Screen.settings:
       case Screen.join:
       case Screen.paused:
@@ -2338,7 +2464,7 @@ class _Screens extends PositionComponent {
       _write(canvas, what, 330, y, 22, anchor: Anchor.centerLeft);
       y += 70;
     }
-    _write(canvas, 'Everyone vs everyone, last one standing wins the round. First to ${MatchController.partyRoundsToWin}.', cx, 560, 22,
+    _write(canvas, 'Everyone vs everyone, last one standing wins the round. First to ${game.match.winsNeeded}.', cx, 560, 22,
         colour: FighterGame.grey);
     _write(canvas, 'Tab or Esc  back to the fight', cx, 610, 20, colour: FighterGame.grey);
   }
@@ -3665,7 +3791,7 @@ class _ScorePips extends PositionComponent {
     ..strokeWidth = 4
     ..strokeCap = StrokeCap.round;
 
-  /// 4 PLAYERS (Task 10.1): beside each fighter's name in its corner, a row of round-win dots (first to 3); a fighter
+  /// 4 PLAYERS (Task 10.1): beside each fighter's name in its corner, a row of round-win dots (first to 3, or fewer); a fighter
   /// out of the round gets a small X (its name is dimmed, see FighterGame.update).
   void _partyPips(Canvas canvas) {
     final m = game.match;

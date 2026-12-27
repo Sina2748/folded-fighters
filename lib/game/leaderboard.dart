@@ -8,6 +8,17 @@ abstract class ScoreStore {
   void write(String key, String value);
 }
 
+/// Write [value] under [key] in [store] and read it back: true only if it really is there now. (A blocked or full
+/// browser store forgets a write without a word; this finds out.) Never throws.
+bool writeChecked(ScoreStore store, String key, String value) {
+  try {
+    store.write(key, value);
+    return store.read(key) == value;
+  } catch (_) {
+    return false;
+  }
+}
+
 /// Keeps everything in memory (tests, and the fallback when there is no browser storage).
 class MemoryScoreStore implements ScoreStore {
   final values = <String, String>{};
@@ -77,9 +88,14 @@ class Leaderboard {
     return entries.indexOf(entry) + 1; // 0 when it was the one dropped
   }
 
-  void clear() {
+  /// Empty the board (the staff panel's CLEAR HIGH SCORES). False: the store couldn't save the empty board, so the
+  /// scores are still saved there and the board keeps them here too (nothing shows as cleared).
+  bool clear() {
+    final before = [...entries];
     entries.clear();
-    save();
+    if (save()) return true;
+    entries.addAll(before);
+    return false;
   }
 
   void _sort() => entries.sort((a, b) => a.beaten != b.beaten ? b.beaten.compareTo(a.beaten) : a.when.compareTo(b.when));
@@ -117,13 +133,8 @@ class Leaderboard {
     if (text != null) load();
   }
 
-  void save() {
-    try {
-      store.write(storageKey, jsonEncode([for (final e in entries) e.toJson()]));
-    } catch (_) {
-      // Storage blocked or full: the board lives on in memory for this session.
-    }
-  }
+  /// Save the board. False: storage blocked or full (the board lives on in memory for this session).
+  bool save() => writeChecked(store, storageKey, jsonEncode([for (final e in entries) e.toJson()]));
 }
 
 /// Typing three initials with only Up/Down/Left/Right and one confirm key.

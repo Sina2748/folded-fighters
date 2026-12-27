@@ -62,10 +62,13 @@ class MatchController {
   }
 
   static const int roundsToWin = 2; // best of 3
-  static const int partyRoundsToWin = 3; // 4 PLAYERS: first to 3 (Task 10.1)
+  static const int partyRoundsToWin = 3; // 4 PLAYERS: first to 3 (Task 10.1), unless the staff panel says fewer
 
   /// Round wins that take the match in the mode being played.
-  int get winsNeeded => mode == GameMode.party ? partyRoundsToWin : roundsToWin;
+  int get winsNeeded => mode == GameMode.party ? partyWins : roundsToWin;
+
+  /// PARTY's round wins for a match win (the staff panel can make it fewer).
+  int partyWins = partyRoundsToWin;
   static const double countdownTime = 2.0;
   static const double roundTime = 60.0; // seconds per round (both modes and the demo)
   static const double roundOverTime = 2.4; // (1.6 until the winner's dance: room for it and a moment of guard after)
@@ -172,6 +175,15 @@ class MatchController {
   /// order of the playable ones each time the page opens, kept until it is reloaded (so none repeats until all have
   /// been played). Never a retired one. Unset (tests): [Arenas.playable] in its fixed order; tests may use another list.
   List<Arena> arenas = Arenas.playable;
+
+  /// The staff panel's SIMPLE FIGHTS: no items drop and the arenas have no stations. (The game also gives [arenas] the
+  /// easy ones.) Not in a pinned arena (the Test Lab, the arena builder). From the next round on.
+  bool simpleFights = false;
+
+  /// Should the arena be set up the SIMPLE FIGHTS way now, and was [arena] set up so? When they differ (SIMPLE FIGHTS
+  /// changed, or an arena was pinned or unpinned) the next round sets it up again, even if it is the same one.
+  bool get _wantSimple => simpleFights && pinnedArena == null;
+  bool _arenaSimple = false;
 
   /// Where 2 PLAYERS is in [arenas]: each round is in the next one, wrapping
   /// round at the end. It carries on from match to match until the page is
@@ -305,13 +317,14 @@ class MatchController {
   /// darts, mines or gasoline left over. (The game moves its floor and camera
   /// to the new world; the CPU's ledge graph is per layout.)
   void _applyArena(Arena a) {
+    final simple = _arenaSimple = _wantSimple;
     arena = a;
     _placeAtStarts(a);
     hazards.useArena(a.layout);
-    stations.useLayout(a.layout);
+    stations.useLayout(simple ? a.layout.withoutStations() : a.layout);
     for (final item in [...items, if (!fanItemOn) fanPickup]) {
       item
-        ..dropWeight = a.itemWeight(item.kind)
+        ..dropWeight = simple ? 0 : a.itemWeight(item.kind)
         ..reset();
     }
     bomb = null;
@@ -1375,7 +1388,7 @@ class MatchController {
     hitStopLeft = 0;
     roundEndsAtFirstKo = mode != GameMode.party; // (4 PLAYERS: the last one standing wins)
     final next = arenaForRound();
-    if (next != null && next != arena) _applyArena(next); // a new arena for this round (everything from the last one is cleared)
+    if (next != null && (next != arena || _wantSimple != _arenaSimple)) _applyArena(next); // a new arena for this round (everything from the last one is cleared)
     hazards.startRound(); // walls whole again, fans calm, springs ready
     stations.startRound(); // every station whole, empty and charged
     for (final f in fighters) {

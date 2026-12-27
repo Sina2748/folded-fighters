@@ -15,6 +15,7 @@ import 'party.dart';
 import 'roster.dart';
 import 'screens.dart';
 import 'settings.dart';
+import 'staff_settings.dart';
 
 // The menu screens in the new folded-paper look: the title's PRESS ANY KEY, the main menu with its stage, SETTINGS,
 // HIGH SCORES, PARTY 2-4, the pause card, the results' choices, the initials, Still there?, and the BACK button and
@@ -51,7 +52,7 @@ class MenuMotion {
   final List<bool> _wasJoined = List.filled(4, false);
   final scraps = PaperScraps();
 
-  static const _sweepScreens = {Screen.title, Screen.mainMenu, Screen.settings, Screen.leaderboard, Screen.howToPlay, Screen.join, Screen.results};
+  static const _sweepScreens = {Screen.title, Screen.mainMenu, Screen.settings, Screen.staff, Screen.leaderboard, Screen.howToPlay, Screen.join, Screen.results};
 
   /// Move on [dt]; [calm]: nothing slides or sweeps (everything at its end at once).
   void update(double dt, ScreenFlow flow, {required bool calm}) {
@@ -131,6 +132,41 @@ class MenuScreens {
 
   // --- The buttons on the screen showing (the same rectangles as the drawing) ---
 
+  /// The main menu's small STAFF button: for the mouse only (no key or controller reaches it), hidden after a touch
+  /// (phones) until the mouse is really used again (see FighterGame.staffMouse). It shows whatever lines are hidden.
+  bool get staffButtonShown => game.staffMouse;
+
+  /// The staff panel's buttons on the right, top to bottom: id, label, value (true or false: a tick box; a text: shown at
+  /// the right end; null: a plain button), what a click does. A new option is one more line here.
+  List<(String, String, Object?, void Function())> get staffActions {
+    final s = game.flow.staff;
+    return [
+      ('staff-simple', 'SIMPLE FIGHTS', s.simpleFights, game.staffSimpleFights),
+      ('staff-idle', 'BACK TO TITLE AFTER', '${s.idleSeconds} s', game.staffIdle),
+      ('staff-party', 'PARTY 2-4: FIRST TO WIN', '${s.partyWins} ROUNDS', game.staffPartyWins),
+      ('staff-board', 'OPEN HIGH SCORES WINDOW', null, game.openBoard),
+      ('staff-clear', game.askingToClear ? 'ARE YOU SURE?' : 'CLEAR HIGH SCORES', null, game.staffAskClear),
+      ('staff-reset', 'BACK TO NORMAL SETTINGS', null, game.staffReset),
+    ];
+  }
+
+
+  // The staff panel's right-hand rows: the label's size, made smaller (down to the least) when it would come closer than
+  // the gap to its value (or the row's end).
+  static const double staffTextSize = 27, staffTextLeast = 20, staffValueInset = 40, staffValueGap = 18;
+
+  /// Where a right-hand row [r]'s [label] starts and its text size: [staffTextSize], or smaller so it ends at least
+  /// [staffValueGap] before its [value] (a text, shown at the right end; true or false: a tick box first).
+  static (double left, double size) staffLabelFit(String label, Object? value, Rect r) {
+    final left = r.left + (value is bool ? 84 : 28);
+    final right = value is String ? r.right - staffValueInset - MenuText.width(value, staffTextSize, bold: true) - staffValueGap : r.right - 28;
+    var size = staffTextSize;
+    while (size > staffTextLeast && MenuText.width(label, size) > right - left) {
+      size--;
+    }
+    return (left, size);
+  }
+
   List<MenuHit> hits() {
     final f = flow, out = <MenuHit>[];
     void back() => out.add(MenuHit('back', MenuLayout.touch(MenuLayout.back, right: 10), choose: () => f.handleKey(FlowKey.back)));
@@ -138,8 +174,23 @@ class MenuScreens {
       case Screen.title:
         out.add(MenuHit('title', const Rect.fromLTWH(0, 0, 1280, 720), choose: () => f.handleKey(FlowKey.choose)));
       case Screen.mainMenu:
-        for (final item in MenuItem.values) {
-          out.add(MenuHit(item, MenuLayout.touch(MenuLayout.menuStrip(item.index)), choose: () => game.chooseFromMenu(item), highlight: () => f.pointAt(item)));
+        for (final (i, item) in f.staff.menuItems.indexed) {
+          out.add(MenuHit(item, MenuLayout.touch(MenuLayout.menuStrip(i)), choose: () => game.chooseFromMenu(item), highlight: () => f.pointAt(item)));
+        }
+        if (staffButtonShown) out.add(MenuHit('staff', MenuLayout.staffButton, choose: f.openStaff));
+      case Screen.staff:
+        back();
+        if (!staffButtonShown) break; // (the panel is for the mouse only: a touch can just leave it)
+        for (final (i, item) in StaffSettings.canHide.indexed) {
+          out.add(MenuHit(('staff', item), MenuLayout.staffRow(i), choose: () => game.staffToggle(item)));
+        }
+        for (final (i, (id, _, _, choose)) in staffActions.indexed) {
+          out.add(MenuHit(id, MenuLayout.staffAction(i), choose: choose));
+        }
+        if (game.askingToClear) {
+          out
+            ..add(MenuHit('staff-yes', MenuLayout.staffYes, choose: game.staffClearScores))
+            ..add(MenuHit('staff-no', MenuLayout.staffNo, choose: game.staffDontClear));
         }
       case Screen.settings:
         for (final item in SettingItem.values) {
@@ -227,6 +278,8 @@ class MenuScreens {
         _title(canvas);
       case Screen.mainMenu:
         _mainMenu(canvas);
+      case Screen.staff:
+        _staff(canvas);
       case Screen.settings:
         _settings(canvas);
       case Screen.leaderboard:
@@ -270,8 +323,13 @@ class MenuScreens {
     MenuArt.stageFloor(canvas);
     _stage(canvas, flow.menuChoice);
     MenuArt.logo(canvas, MenuLayout.menuLogo, MenuLayout.menuLogoSize, open: calm ? 99 : flow.screenAge);
-    for (final item in MenuItem.values) {
-      _strip(canvas, item, MenuLayout.menuStrip(item.index), item.index, item == flow.menuChoice, item.label);
+    for (final (i, item) in flow.staff.menuItems.indexed) {
+      _strip(canvas, item, MenuLayout.menuStrip(i), i, item == flow.menuChoice, item.label);
+    }
+    if (staffButtonShown) {
+      final r = MenuLayout.staffButton.shift(Offset(0, _pressed('staff') ? MenuTiming.pressDown : 0));
+      MenuArt.strip(canvas, r, chosen: false);
+      MenuText.draw(canvas, 'STAFF', Offset(r.left + 18, r.center.dy + 1), 18, MenuColours.cream);
     }
     MenuText.draw(canvas, flow.menuChoice.help, MenuLayout.menuHelp, 25, MenuColours.white, align: 0.5);
     if (game.menuMessageLeft > 0) {
@@ -281,6 +339,41 @@ class MenuScreens {
     }
     final padHint = game.pads.hint; // "Controller 1 connected", for a few seconds
     if (padHint.isNotEmpty) MenuText.draw(canvas, padHint, const Offset(920, 680), 18, MenuColours.grey, align: 0.5);
+  }
+
+  // --- The staff panel ---
+
+  void _staff(Canvas canvas) {
+    backdrop(canvas);
+    MenuText.draw(canvas, 'STAFF', const Offset(640, 74), 56, MenuColours.white, align: 0.5, bold: true, display: true);
+    MenuText.draw(canvas, 'Show on the menu', Offset(MenuLayout.staffRow(0).left, MenuLayout.staffHeadY), 25, MenuColours.white);
+    for (final (i, item) in StaffSettings.canHide.indexed) {
+      final down = Offset(0, _pressed(('staff', item)) ? MenuTiming.pressDown : 0), r = MenuLayout.staffRow(i).shift(down);
+      MenuArt.strip(canvas, r, chosen: false);
+      MenuArt.tickBox(canvas, Offset(r.left + 42, r.center.dy), flow.staff.isShown(item));
+      MenuText.draw(canvas, item.label, Offset(r.left + 84, r.center.dy + 1), 30, MenuColours.cream);
+    }
+    MenuText.draw(canvas, 'For the booth', Offset(MenuLayout.staffAction(0).left, MenuLayout.staffHeadY), 25, MenuColours.white);
+    for (final (i, (id, label, value, _)) in staffActions.indexed) {
+      final r = MenuLayout.staffAction(i).shift(Offset(0, _pressed(id) ? MenuTiming.pressDown : 0));
+      MenuArt.strip(canvas, r, chosen: false);
+      if (value is bool) MenuArt.tickBox(canvas, Offset(r.left + 42, r.center.dy), value);
+      final (left, size) = staffLabelFit(label, value, r);
+      MenuText.draw(canvas, label, Offset(left, r.center.dy + 1), size, MenuColours.cream);
+      if (value is String) MenuText.draw(canvas, value, Offset(r.right - staffValueInset, r.center.dy + 1), staffTextSize, MenuColours.barOn, align: 1, bold: true);
+    }
+    if (game.askingToClear) {
+      for (final (box, text, yesNoId) in [(MenuLayout.staffYes, 'YES', 'staff-yes'), (MenuLayout.staffNo, 'NO', 'staff-no')]) {
+        final b = box.shift(Offset(0, _pressed(yesNoId) ? MenuTiming.pressDown : 0));
+        MenuArt.strip(canvas, b, chosen: true);
+        MenuText.draw(canvas, text, Offset(b.center.dx, b.center.dy + 1), 25, MenuColours.ink, align: 0.5, bold: true);
+      }
+    }
+    final help = game.staffNoteLeft > 0
+        ? game.staffNote
+        : (game.flow.staff.saveFailed ? FighterGame.saveFailedNote : 'Saved on this computer.');
+    MenuText.draw(canvas, help, MenuLayout.staffHelp, 25, MenuColours.white, align: 0.5);
+    _back(canvas);
   }
 
   // --- The main menu's stage ---
