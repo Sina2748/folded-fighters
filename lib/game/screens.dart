@@ -9,11 +9,12 @@ import 'menu.dart';
 import 'party.dart';
 import 'settings.dart';
 import 'sound_list.dart';
+import 'staff_settings.dart';
 
 /// Which screen is showing. A match is going on in [playing], [paused],
 /// [controls] (the keys, over the frozen match), [stillThere], [initials]
 /// and [results]; on the others the match waits on its title phase.
-enum Screen { title, mainMenu, howToPlay, leaderboard, playing, paused, controls, stillThere, initials, results, join, settings }
+enum Screen { title, mainMenu, howToPlay, leaderboard, playing, paused, controls, stillThere, initials, results, join, settings, staff }
 
 /// What a key means for moving between screens (see [ScreenFlow.keyFor]).
 enum FlowKey { up, down, left, right, choose, back, controls, other }
@@ -55,15 +56,18 @@ enum ResultsItem { playAgain, mainMenu }
 /// the match, pause, the idle "Still there?" pause and the results. Only
 /// rules here (which screen, what is highlighted, the idle timers); the game draws it.
 class ScreenFlow {
-  ScreenFlow(this.match, {GameSettings? settings, this.onSound, Leaderboard? leaderboard, DateTime Function()? clock})
+  ScreenFlow(this.match, {GameSettings? settings, StaffSettings? staff, this.onSound, Leaderboard? leaderboard, DateTime Function()? clock})
       : settings = settings ?? MemorySettings(),
+        staff = staff ?? StaffSettings(),
         leaderboard = leaderboard ?? Leaderboard(MemoryScoreStore()),
-        clock = clock ?? DateTime.now;
+        clock = clock ?? DateTime.now {
+    menuChoice = this.staff.menuItems.first;
+  }
 
   // --- Tuning numbers ---
   static const double partyResultsTime = 5; // 4 PLAYERS: the winner shows this long, then the JOIN screen again
-  static const double menuIdleTime = 60; // no key this long on a menu screen, the pause box or the controls box: back to the title
-  static const double idlePauseTime = 60; // no key this long during a match: "Still there?"
+  static const double menuIdleTime = 60; // (the staff panel can make it shorter, see [idleTime]) no key this long on a menu screen, the pause box or the controls box: back to the title
+  static const double idlePauseTime = 60; // (the same) no key this long during a match: "Still there?"
   static const double idleQuitTime = 10; // ...and this much longer: back to the title
   static const double keyGuardTime = 0.4; // a menu or results screen ignores keys this long after it appears...
   static const double backGuardTime = 0.25; // ...but Esc only this long, so a quick second Esc still goes back again
@@ -73,6 +77,13 @@ class ScreenFlow {
 
   /// The SETTINGS screen's settings: sound effects, music, screen shake, controller rumble.
   final GameSettings settings;
+
+  /// The staff panel's choices.
+  final StaffSettings staff;
+
+  /// No key this long on this screen: back to the title. The staff panel's choice, but never shorter than
+  /// [menuIdleTime] where people read (HOW TO PLAY) and on the panel itself.
+  double get idleTime => screen == Screen.howToPlay || screen == Screen.staff ? menuIdleTime : staff.idleSeconds.toDouble();
 
   /// The value of [item] in words ("HIGH", "ON"...).
   String settingLabel(SettingItem item) => item.choices[settings.valueOf(item)];
@@ -211,6 +222,7 @@ class ScreenFlow {
       screen == Screen.howToPlay ||
       screen == Screen.leaderboard ||
       screen == Screen.join ||
+      screen == Screen.staff ||
       (screen == Screen.settings && settingsFrom != Screen.paused);
 
   /// 4 PLAYERS' JOIN screen (Task 10.1): who has joined which slot, who is ready.
@@ -271,17 +283,18 @@ class ScreenFlow {
       case Screen.mainMenu:
       case Screen.howToPlay:
       case Screen.leaderboard:
+      case Screen.staff:
         idle += dt;
-        if (idle >= menuIdleTime) _toTitle();
+        if (idle >= idleTime) _toTitle();
       case Screen.settings:
         idle += dt;
-        if (idle >= menuIdleTime) {
+        if (idle >= idleTime) {
           if (settingsOverMatch) match.leave(); // (opened from the pause box: the match ends first, as from there)
           _toTitle();
         }
       case Screen.join:
         idle += dt;
-        if (idle >= menuIdleTime) {
+        if (idle >= idleTime) {
           party.reset();
           _toTitle();
         } else if (party.update(dt)) {
@@ -291,7 +304,7 @@ class ScreenFlow {
       case Screen.playing:
         match.update(dt);
         if (!match.cpuVsCpu) idle += dt; // nobody needs to press anything while the CPU plays both
-        if (idle >= idlePauseTime && screen == Screen.playing && match.phase != MatchPhase.matchOver) {
+        if (idle >= staff.idleSeconds && screen == Screen.playing && match.phase != MatchPhase.matchOver) {
           screen = Screen.stillThere;
           stillThereLeft = idleQuitTime;
         }
@@ -312,7 +325,7 @@ class ScreenFlow {
         // Someone pressed Esc or Tab and walked away: after a while, leave the match
         // (nothing recorded, as with MAIN MENU from the pause box) and play the demo again.
         idle += dt;
-        if (idle >= menuIdleTime) {
+        if (idle >= idleTime) {
           match.leave();
           _toTitle();
         }
@@ -337,14 +350,14 @@ class ScreenFlow {
         return; // (the demo just carries on)
       case Screen.playing:
         if (!match.cpuVsCpu) idle += hidden;
-        if (idle >= idlePauseTime + idleQuitTime) {
+        if (idle >= staff.idleSeconds + idleQuitTime) {
           match.leave(); // ("Still there?" and its countdown would have run out)
           _toTitle();
           return;
         }
         screen = Screen.paused;
         pauseChoice = PauseItem.resume;
-        if (idle >= menuIdleTime) {
+        if (idle >= idleTime) {
           match.leave(); // (the pause box's own idle time is over too)
           _toTitle();
         }
@@ -357,22 +370,23 @@ class ScreenFlow {
       case Screen.paused:
       case Screen.controls:
         idle += hidden;
-        if (idle >= menuIdleTime) {
+        if (idle >= idleTime) {
           match.leave();
           _toTitle();
         }
       case Screen.settings:
         idle += hidden;
-        if (idle >= menuIdleTime) {
+        if (idle >= idleTime) {
           if (settingsOverMatch) match.leave();
           _toTitle();
         }
       case Screen.mainMenu:
       case Screen.howToPlay:
       case Screen.leaderboard:
+      case Screen.staff:
       case Screen.join:
         idle += hidden;
-        if (idle >= menuIdleTime) {
+        if (idle >= idleTime) {
           party.reset();
           _toTitle();
         }
@@ -428,10 +442,10 @@ class ScreenFlow {
       case Screen.mainMenu:
         switch (key) {
           case FlowKey.up:
-            menuChoice = MenuItem.values[(menuChoice.index - 1) % MenuItem.values.length];
+            _moveMenu(-1);
             _sound(Sfx.uiMove);
           case FlowKey.down:
-            menuChoice = MenuItem.values[(menuChoice.index + 1) % MenuItem.values.length];
+            _moveMenu(1);
             _sound(Sfx.uiMove);
           case FlowKey.back:
             _toTitle();
@@ -441,6 +455,12 @@ class ScreenFlow {
             _sound(Sfx.uiChoose);
           default:
             break; // other keys do nothing here (the game picks the arenas by itself)
+        }
+        return true;
+      case Screen.staff:
+        if (key == FlowKey.back) { // (the rest of the panel is for the mouse only)
+          _toMenu();
+          _sound(Sfx.uiBack);
         }
         return true;
       case Screen.settings:
@@ -496,10 +516,10 @@ class ScreenFlow {
       case Screen.paused:
         switch (key) {
           case FlowKey.up:
-            pauseChoice = PauseItem.values[(pauseChoice.index - 1) % PauseItem.values.length];
+            _movePause(-1);
             _sound(Sfx.uiMove);
           case FlowKey.down:
-            pauseChoice = PauseItem.values[(pauseChoice.index + 1) % PauseItem.values.length];
+            _movePause(1);
             _sound(Sfx.uiMove);
           case FlowKey.back:
             screen = Screen.playing; // Esc again: resume
@@ -619,6 +639,56 @@ class ScreenFlow {
     _sound(Sfx.uiMove);
   }
 
+  /// Up or Down on the main menu: the next line showing, round and round.
+  /// The pause box's lines now, top to bottom: SETTINGS only while the staff panel shows it on the main menu.
+  List<PauseItem> get pauseItems => [
+        for (final item in PauseItem.values)
+          if (item != PauseItem.settings || staff.isShown(MenuItem.settings)) item,
+      ];
+
+  /// Up or Down in the pause box: the next line showing, round and round.
+  void _movePause(int step) {
+    final items = pauseItems, at = items.indexOf(pauseChoice);
+    pauseChoice = items[((at < 0 ? 0 : at) + step) % items.length];
+  }
+
+  void _moveMenu(int step) {
+    final items = staff.menuItems;
+    menuChoice = items[(items.indexOf(menuChoice) + step) % items.length];
+  }
+
+  // --- The staff panel (mouse only: its buttons call these) ---
+
+  /// The main menu's STAFF button.
+  void openStaff() {
+    if (screen != Screen.mainMenu || ignoringKeys) return;
+    screen = Screen.staff;
+    idle = 0;
+    _sound(Sfx.uiChoose);
+  }
+
+  /// A tick box: show or hide [item] on the main menu. False: it is the last game mode, so it stays.
+  bool staffToggle(MenuItem item) {
+    idle = 0;
+    final done = staff.toggle(item);
+    _sound(done ? Sfx.uiMove : Sfx.uiBack);
+    if (!staff.isShown(menuChoice)) menuChoice = staff.menuItems.first; // (never on a hidden line)
+    return done;
+  }
+
+  /// One of the panel's other buttons was clicked (its change is already made).
+  void staffClicked() {
+    idle = 0;
+    _sound(Sfx.uiMove);
+  }
+
+  /// BACK TO NORMAL SETTINGS: every choice at its default.
+  void staffReset() {
+    idle = 0;
+    staff.reset();
+    _sound(Sfx.uiChoose);
+  }
+
   // --- The mouse and touch (see menu_pointer.dart): the same rules and sounds as the keys ---
 
   /// A mouse or finger highlights [choice] (a MenuItem, PauseItem, ResultsItem or SettingsLine on the screen
@@ -626,8 +696,8 @@ class ScreenFlow {
   bool pointAt(Object choice) {
     idle = 0;
     final changed = switch (choice) {
-      MenuItem c when screen == Screen.mainMenu && c != menuChoice => (menuChoice = c) == c,
-      PauseItem c when screen == Screen.paused && c != pauseChoice => (pauseChoice = c) == c,
+      MenuItem c when screen == Screen.mainMenu && c != menuChoice && staff.isShown(c) => (menuChoice = c) == c,
+      PauseItem c when screen == Screen.paused && c != pauseChoice && pauseItems.contains(c) => (pauseChoice = c) == c,
       ResultsItem c when screen == Screen.results && c != resultsChoice => (resultsChoice = c) == c,
       SettingsLine c when screen == Screen.settings && c != settingsChoice => (settingsChoice = c) == c,
       _ => false,
@@ -683,7 +753,9 @@ class ScreenFlow {
   }
 
   /// SETTINGS from the main menu or the pause box ([from]); its first row highlighted.
+  /// Never while the staff panel hides SETTINGS.
   void openSettings({Screen from = Screen.mainMenu}) {
+    if (!staff.isShown(MenuItem.settings)) return;
     settingsFrom = from;
     settingsChoice = SettingsLine.sound;
     screen = Screen.settings;
@@ -793,7 +865,7 @@ class ScreenFlow {
   /// Back to the title, which starts the demo again.
   void _toTitle() {
     screen = Screen.title;
-    menuChoice = MenuItem.survival;
+    menuChoice = staff.menuItems.first;
     idle = 0;
     leaderboard.reload(); // for the "King of the Booth" line
     match.startDemo();

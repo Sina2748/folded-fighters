@@ -136,8 +136,82 @@ void main() {
       expect(pads.padsFor(2, GameMode.survival), isEmpty);
       list = [a];
       pads.update(dt);
-      expect(pads.padsFor(oneControllerPlays, GameMode.twoPlayer).single.index, 3);
+      expect(pads.padsFor(oneControllerPlays, GameMode.twoPlayer).single.index, 3); // (between matches: worked out afresh)
       expect(pads.padsFor(3 - oneControllerPlays, GameMode.twoPlayer), isEmpty);
+    });
+
+    group('2 PLAYERS: who plays with which controller is kept for the whole match', () {
+      late List<FakePad> list;
+      late Gamepads pads;
+      setUp(() {
+        list = [FakePad(0), FakePad(1)];
+        pads = Gamepads(reader: () => [for (final p in list) p.snapshot]);
+        pads.update(dt);
+        pads.seatTwoPlayers(); // the match starts
+      });
+      int? of(int player) => pads.padsFor(player, GameMode.twoPlayer).map((f) => f.index).singleOrNull;
+
+      test('player 1\'s controller lost: player 2 keeps theirs, player 1 has none; reported once', () {
+        list = [list[1]];
+        pads.update(dt);
+        expect((of(1), of(2)), (null, 1));
+        expect(pads.lostThisFrame, [1]);
+        pads.update(dt);
+        expect(pads.lostThisFrame, isEmpty); // (not again for the same lost controller)
+        expect((of(1), of(2)), (null, 1));
+      });
+
+      test('player 2\'s controller lost: player 1 keeps theirs', () {
+        list = [list[0]];
+        pads.update(dt);
+        expect((of(1), of(2)), (0, null));
+        expect(pads.lostThisFrame, [2]);
+      });
+
+      test('the lost one comes back with another slot number: it takes the free player; the other never changes', () {
+        final second = list[1];
+        list = [second];
+        pads.update(dt);
+        list = [second, FakePad(4)];
+        pads.update(dt);
+        expect((of(1), of(2)), (4, 1));
+        expect(pads.lostThisFrame, isEmpty);
+        // Slot 4 is player 1's now: losing it is reported (player 1).
+        list = [second];
+        pads.update(dt);
+        expect(pads.lostThisFrame, [1]);
+        expect((of(1), of(2)), (null, 1));
+      });
+
+      test('the lost one comes back in its own slot: it plays its own player again', () {
+        final first = list[0], second = list[1];
+        list = [second];
+        pads.update(dt);
+        list = [first, second];
+        pads.update(dt);
+        expect((of(1), of(2)), (0, 1));
+      });
+
+      test('a controller that connects during the match takes the free player (one controller at the start)', () {
+        list = [list[0]];
+        pads
+          ..update(dt)
+          ..seatTwoPlayers(); // a new match, with one controller: it plays player $oneControllerPlays
+        expect((of(oneControllerPlays), of(3 - oneControllerPlays)), (0, null));
+        list = [list[0], FakePad(2)];
+        pads.update(dt);
+        expect((of(oneControllerPlays), of(3 - oneControllerPlays)), (0, 2));
+      });
+
+      test('a new match works the controllers out afresh', () {
+        list = [list[1]];
+        pads.update(dt);
+        expect((of(1), of(2)), (null, 1));
+        pads.seatTwoPlayers();
+        expect(of(oneControllerPlays), 1);
+        pads.unseat(); // (between matches: as before)
+        expect(of(oneControllerPlays), 1);
+      });
     });
 
     test('the labels follow the pad type: Xbox / XInput is Xbox, a Nintendo pad Nintendo, a DualShock 4 or unknown PlayStation', () {
@@ -294,20 +368,82 @@ void main() {
       expect((game.p1Input.left, game.p1Input.right), (true, false));
     });
 
-    testWithGame<FighterGame>('a controller unplugged mid-match lets go of everything; plugged back in, it works again', newGame,
+    testWithGame<FighterGame>('2 PLAYERS: player 1\'s controller lost mid-match pauses ("Controller disconnected"); player 2\'s controller still moves Ember, never Prism', newGame,
         (game) async {
       await game.ready();
-      final pad = plugIn(game, 1).single;
+      final pads = plugIn(game, 2);
       fight(game);
-      pad.press(PadButton.triangle);
+      plugged.remove(pads[0]);
       game.update(dt);
-      expect(game.p1Input.block, isTrue);
-      plugged.clear();
+      expect(game.flow.screen, Screen.paused);
+      expect(game.padLostNote, FighterGame.padLostMessage);
+      expect(FighterGame.padLostMessage, 'Controller disconnected');
+      game.flow.handleKey(FlowKey.choose); // RESUME (with the keyboard)
       game.update(dt);
-      expect(game.p1Input.block, isFalse);
-      plugged.add(pad); // still holding Triangle
+      expect((game.flow.screen, game.padLostNote), (Screen.playing, null));
+      pads[1].press(PadButton.dpadLeft);
+      run(game, 0.5);
+      expect((game.p1Input.left, game.p2Input.left), (false, true));
+      expect(game.flow.screen, Screen.playing); // (no second pause for the same lost controller)
+      // It comes back with another slot number: it takes Prism.
+      pads[1].release(PadButton.dpadLeft);
+      final back = FakePad(7);
+      plugged.add(back);
       game.update(dt);
-      expect(game.p1Input.block, isTrue);
+      back.press(PadButton.dpadRight);
+      run(game, 0.1);
+      expect((game.p1Input.right, game.p2Input.right), (true, false));
+    });
+
+    testWithGame<FighterGame>('2 PLAYERS: player 2\'s controller lost pauses too; the first still moves Prism; a new match works them out afresh', newGame,
+        (game) async {
+      await game.ready();
+      final pads = plugIn(game, 2);
+      fight(game);
+      plugged.remove(pads[1]);
+      game.update(dt);
+      expect(game.flow.screen, Screen.paused);
+      game.flow.handleKey(FlowKey.choose);
+      game.update(dt);
+      pads[0].press(PadButton.dpadRight);
+      run(game, 0.1);
+      expect((game.p1Input.right, game.p2Input.right), (true, false));
+      pads[0].release(PadButton.dpadRight);
+      // A new match (START AGAIN): the one controller left plays player $oneControllerPlays.
+      game.match.restart();
+      run(game, MatchController.countdownTime + 0.1);
+      pads[0].press(PadButton.dpadLeft);
+      run(game, 0.1);
+      expect(game.inputs[oneControllerPlays - 1].left, isTrue);
+    });
+
+    testWithGame<FighterGame>('a controller unplugged mid-match lets go of everything; plugged back in, it works again (2 PLAYERS: after the pause)', newGame,
+        (game) async {
+      for (final mode in [GameMode.survival, GameMode.twoPlayer]) {
+        await game.ready();
+        plugged.clear();
+        game.match.leave();
+        game.flow.labShow(Screen.title);
+        run(game, 0.5);
+        final pad = plugIn(game, 1).single;
+        fight(game, mode: mode);
+        pad.press(PadButton.triangle);
+        game.update(dt);
+        expect(game.p1Input.block, isTrue, reason: '$mode');
+        plugged.clear();
+        game.update(dt);
+        if (mode == GameMode.twoPlayer) {
+          expect(game.flow.screen, Screen.paused); // (2 PLAYERS: a controller in use lost pauses)
+          game.flow.handleKey(FlowKey.choose); // RESUME
+          game.update(dt);
+        } else {
+          expect(game.flow.screen, Screen.playing, reason: '1 PLAYER: no pause, as before');
+        }
+        expect(game.p1Input.block, isFalse, reason: '$mode');
+        plugged.add(pad); // still holding Triangle
+        game.update(dt);
+        expect(game.p1Input.block, isTrue, reason: '$mode');
+      }
     });
 
     testWithGame<FighterGame>('the menus: D-pad down moves once, held it repeats after 0.4 s; Cross chooses; Circle goes back',

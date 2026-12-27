@@ -556,6 +556,24 @@ class ArenaLayout {
   /// The same layout without the ledges in [gone] (broken floor blocks), the rest the very same objects.
   ArenaLayout withoutLedges(Set<Ledge> gone) => withLedges([for (final l in ledges) if (!gone.contains(l)) l]);
 
+  /// The same layout without its stations, the rest the very same objects.
+  ArenaLayout withoutStations() => ArenaLayout(
+        barriers: barriers,
+        ledges: ledges,
+        walls: walls,
+        springs: springs,
+        fans: fans,
+        pits: pits,
+        sea: sea,
+        platforms: platforms,
+        trees: trees,
+        spikeWalls: spikeWalls,
+        width: width,
+        edgeMargin: edgeMargin,
+        ceiling: ceiling,
+        windScale: windScale,
+      );
+
   /// The same layout with [ledges] instead of its own, the rest the very same objects.
   ArenaLayout withLedges(List<Ledge> ledges) => ArenaLayout(
         barriers: barriers,

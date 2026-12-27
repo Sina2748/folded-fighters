@@ -174,11 +174,6 @@ void main() {
       return seen;
     }
 
-    test('the first run after loading starts in a random arena (each one can come first)', () {
-      final firsts = {for (var seed = 0; seed < 1500; seed++) (rotating(seed: seed)..start(GameMode.survival)).arena};
-      expect(firsts, Arenas.playable.toSet());
-    });
-
     /// Lose the current Survival opponent and wait for the run-over screen.
     void lose(MatchController m) {
       m.p1.takeHit();
@@ -188,22 +183,54 @@ void main() {
       expect(m.phase, MatchPhase.matchOver);
     }
 
-    Arena after(Arena a) => Arenas.playable[(Arenas.playable.indexOf(a) + 1) % Arenas.playable.length];
+    const easy = MatchController.easyFirstFights;
+    final n = Arenas.playable.length;
+    Arena after(Arena a) => Arenas.playable[(Arenas.playable.indexOf(a) + 1) % n];
 
-    test('losing to opponent 1 and playing again: the next run is in the next arena, never the same one', () {
-      final m = rotating()..start(GameMode.survival);
-      for (var i = 0; i < 2 * Arenas.playable.length; i++) {
-        final lostIn = m.arena!;
-        lose(m);
-        m.restart(); // PLAY AGAIN
-        expect(m.arena, after(lostIn), reason: 'run ${i + 2}');
+    test('the first three opponents fight in the next easy arenas; opponent 4 of the first run is at a random place in the list', () {
+      expect(easy, 3);
+      final fourths = <Arena?>{};
+      for (var seed = 0; seed < 400; seed++) {
+        final seen = runArenas(rotating(seed: seed), easy + 1);
+        expect([for (final (a, _) in seen.take(easy)) a], Arenas.easy.take(easy), reason: 'seed $seed');
+        fourths.add(seen.last.$1);
       }
+      expect(fourths.length, greaterThan(n * 0.8), reason: 'opponent 4 can be almost any arena');
     });
 
-    test('a later run starts after the arena the last one ended in, also via the main menu and after 2 PLAYERS matches', () {
+    test('losing early and playing again: each run takes the next three easy arenas (round again at the end); no normal arena used up', () {
       final m = rotating()..start(GameMode.survival);
-      for (var i = 0; i < 2; i++) {
-        nextRound(m); // two opponents beaten
+      final firsts = <Arena?>[];
+      for (var i = 0; i < Arenas.easy.length; i++) {
+        firsts.add(m.arena);
+        lose(m);
+        m.restart(); // PLAY AGAIN
+      }
+      expect(firsts, [for (var i = 0; i < Arenas.easy.length; i++) Arenas.easy[(i * easy) % Arenas.easy.length]]);
+      for (var i = 0; i < easy; i++) {
+        nextRound(m);
+      }
+      final fourth = m.arena!;
+      // A run lost at opponent 2, then a run to opponent 4: the same opponent-4 arena as if the short run never was.
+      final m2 = rotating()..start(GameMode.survival);
+      for (var i = 0; i < Arenas.easy.length; i++) {
+        lose(m2);
+        m2.restart();
+      }
+      nextRound(m2);
+      lose(m2);
+      m2.restart();
+      expect(m2.arena, isNot(fourth), reason: '(another run\'s easy arenas)');
+      for (var i = 0; i < easy; i++) {
+        nextRound(m2);
+      }
+      expect(m2.arena, fourth);
+    });
+
+    test('a later run carries on after the last normal arena played, also via the main menu and after 2 PLAYERS matches', () {
+      final m = rotating()..start(GameMode.survival);
+      for (var i = 0; i < easy + 2; i++) {
+        nextRound(m); // opponents 1-5 beaten: now opponent 6
       }
       final lostIn = m.arena!;
       lose(m);
@@ -214,17 +241,20 @@ void main() {
       m
         ..labGoToTitle()
         ..start(GameMode.survival);
+      expect(Arenas.easy.contains(m.arena), isTrue);
+      for (var i = 0; i < easy; i++) {
+        nextRound(m);
+      }
       expect(m.arena, after(lostIn));
       expect(m.arenaLine, after(lostIn).name);
     });
 
-    test('then each opponent is in the next arena, through every arena and round again; the start of each shows just the arena\'s name', () {
-      final n = Arenas.playable.length;
+    test('from opponent 4 each opponent is in the next arena, through every arena and round again; each shows just its name', () {
       for (final seed in [1, 2, 3]) {
         final seen = runArenas(rotating(seed: seed), 2 * n + 2);
-        final first = Arenas.playable.indexOf(seen.first.$1!);
-        for (var i = 0; i < seen.length; i++) {
-          final arena = Arenas.playable[(first + i) % n];
+        final from = Arenas.playable.indexOf(seen[easy + 2].$1!); // (4 and 5 may skip an easy one)
+        for (var i = easy + 2; i < seen.length; i++) {
+          final arena = Arenas.playable[(from + i - easy - 2) % n];
           expect(seen[i], (arena, arena.name), reason: 'seed $seed, opponent ${i + 1}');
         }
       }
@@ -232,11 +262,12 @@ void main() {
         'White Heron Keep', "Sphinx's Shadow", 'Carnival Peak', 'Midnight Chimes', "Dracula's Doorstep", 'Dragon Wall', 'Marble Moon', 'Iron Lace', "Gladiator's Ring", 'Liberty Harbour', 'Coathanger Bay', 'Hilltop of Heroes', 'Serpent Steps', 'Cloud City', 'Candy Domes', 'Bosphorus Watch', 'Thunder Gate', 'Palace of Echoes', 'Windmill Row', 'Rose Canyon', 'Roots of Stone', 'River of Dawn', 'Lantern Palace', 'Hall of Kings', 'Frozen Tower', 'Stone Giants', "Explorer's Tower", 'Longship Hall', 'Sandcastle Citadel', 'Tabletop Storm', 'Floating Gate', 'Clay Army', 'Palace of Winds', 'Colossus Court', 'Abbey Island', 'Off Balance', 'Solstice Stones', 'Canyon Edge', "Devil's Throat", 'Twelve Stacks', 'White Caldera', 'Balloon Valley', 'Twin Spires', 'Aqueduct Run', 'Rooftop Canal', 'Needle Rock', 'Thirty-Three Arches', 'Howling Towers', "Troll's Tongue", 'Night Market', "Fuji's Mirror", 'Pillar Forest', 'Endless Steps', 'Forest of Columns', 'Drawbridge', 'Fog Gate', 'Double Walls', 'Rialto Steps', 'Thousand Pools', 'Three Sisters', 'Pillars of the Sky', 'The Labyrinth', 'Cotton Terraces', 'Lost Library', 'Fairytale Crag', 'The Deep Gorge', 'Skinny Bridge', 'Floating Market', 'Wind Catchers', 'Painted Hill', 'Crooked Wharf', 'Dye Vats', "Raven's Bridge", 'Salt Cathedral', 'The Sinkhole', 'Buried Belfry', 'Desert Drawings', 'Reed Islands', 'Wooden Domes', 'Grand Cascade', 'Valley of the Moon', 'Oval Plaza', 'Stilt Village', 'Seven Steps', 'Sunrise Crater', 'Moonlit Rampart', 'Copper Roofs', 'Thunder Falls', 'Double Deck', 'Cave of Light', 'Cape of Storms', 'Round Houses', 'Thatched Valley', 'Forbidden Court', 'Harbour Gate', 'Lost Lighthouse', "Giant's Stairs", 'Geyser Field', 'Twelve Roads', 'Under the Volcano']);
     });
 
-    test('with 7 arenas a run goes through all 7 from its random start, then round again', () {
-      final seen = runArenas(rotating(arenas: sevenArenas), 15);
-      final first = sevenArenas.indexOf(seen.first.$1!);
-      expect([for (final (a, _) in seen) a], [for (var i = 0; i < 15; i++) sevenArenas[(first + i) % 7]]);
-      expect(seen[7], (seen[0].$1, seen[0].$1!.name)); // back to where it started, just its name
+    test('with 7 arenas, from opponent 4 a run goes through all 7 from its random place, then round again', () {
+      final seen = runArenas(rotating(arenas: sevenArenas), easy + 15);
+      final normal = [for (final (a, _) in seen.skip(easy)) a];
+      final first = sevenArenas.indexOf(normal.first!);
+      expect(normal, [for (var i = 0; i < 15; i++) sevenArenas[(first + i) % 7]]);
+      expect(seen[easy + 7], (normal.first, normal.first!.name)); // back to where it started, just its name
     });
 
     test('the run-over line says how many were beaten (no arena name)', () {
@@ -332,7 +363,7 @@ void main() {
       for (var i = 0; i < 30; i++) {
         game.update(dt);
       }
-      pickMenu(game.flow, MenuItem.survival); // 1 PLAYER: opponent 1 in a random arena
+      pickMenu(game.flow, MenuItem.survival); // 1 PLAYER: opponent 1 in the first easy arena
       game.update(dt);
       final first = game.arena;
       expect(first, game.match.arena);
@@ -341,7 +372,7 @@ void main() {
         game.update(dt);
       }
       game.update(dt);
-      final order = game.match.arenas; // (the page's shuffled order)
+      final order = game.match.easyArenas; // (opponents 1-3: the page's shuffled easy ones)
       final next = order[(order.indexOf(first) + 1) % order.length];
       expect(game.arena, next);
       expect((game.followCamera.worldWidth, game.followCamera.worldHeight), (next.width, next.height));

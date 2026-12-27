@@ -3,6 +3,11 @@ import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reflex_fighters/game/arena_checks.dart';
 import 'package:reflex_fighters/game/arenas.dart';
+import 'package:flame/components.dart' show Vector2;
+import 'package:flutter/painting.dart' show Color;
+import 'package:reflex_fighters/game/controls.dart';
+import 'package:reflex_fighters/game/fighter.dart';
+import 'package:reflex_fighters/game/match.dart';
 import 'package:reflex_fighters/game/pickup.dart';
 
 // No fighter trapped between two walls: every stretch of floor or ledge shut in by walls (any material: breaking one
@@ -56,6 +61,27 @@ void main() {
     final flush = arena('{"kind":"wall","x":70,"base":0,"material":"paper"}');
     expect(ArenaChecks.pockets(flush).where((p) => p.$1 < 70), isEmpty); // (nothing behind it: only the main floor, player 1's)
     expect(ArenaChecks.pocketProblems(flush), isEmpty);
+  });
+
+  test('Dracula\'s Doorstep: no item of any kind appears in (or right by) the spike wall on the 440-high ledge; some still land on that ledge', () {
+    final layout = Arenas.byId('dracula').layout;
+    final spikes = layout.spikeWalls.singleWhere((w) => w.baseHeight == 440);
+    Fighter make(double x) => Fighter(color: const Color(0xFF000000), input: PlayerInput(), facingRight: true, startPosition: Vector2(x, 600));
+    final kinds = MatchController(make(400), make(2000), random: Random(1)).items.map((i) => i.kind).toSet();
+    var onIt = 0;
+    for (var i = 0; i < 300; i++) {
+      for (final item in MatchController(make(400), make(2000), random: Random(i)).items) {
+        final spot = item.pickSpot(const [200, 2300], const [], layout);
+        if (spot == null) continue;
+        final (x, ledge) = spot;
+        if (ledge == null || ledge.height != 440) continue;
+        onIt++;
+        final gap = (x - spikes.centreX).abs() - spikes.width / 2 - item.width / 2;
+        expect(gap, greaterThanOrEqualTo(FloorPickup.spikeClearance - 1e-6), reason: '${item.kind} at $x (try $i)');
+      }
+    }
+    expect(kinds.length, greaterThan(5)); // (every kind tried)
+    expect(onIt, greaterThan(20)); // (the ledge still gets items)
   });
 
   test('no item lands behind a wall standing too close to the world\'s edge for a fighter to get there', () {

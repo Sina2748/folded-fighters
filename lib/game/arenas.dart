@@ -272,11 +272,23 @@ class Arenas {
   /// the tests; the game itself plays them [shuffled]).
   static List<Arena> get playable => [for (final a in all) if (!retired.contains(a.id)) a];
 
+  /// Easy for somebody's first fight (the staff panel's SIMPLE FIGHTS): floor, ledges, trees and low paper screens to
+  /// hop over (any number of them: every paper screen in the game is low enough to jump). Nothing to fall into, no
+  /// spikes, fans, springs or walls, and nothing that moves.
+  static bool isEasy(Arena a) {
+    final l = a.layout;
+    return l.pits.isEmpty && l.sea.isEmpty && l.spikeWalls.isEmpty && l.fans.isEmpty && l.springs.isEmpty && l.walls.isEmpty && l.platforms.isEmpty;
+  }
+
+  /// The [playable] arenas that are [isEasy].
+  static List<Arena> get easy => [for (final a in playable) if (isEasy(a)) a];
+
   /// [playable] in a random order from [random] (the game makes one each time the page opens), with no two arenas of
   /// the same country ([Arena.themeId]: the same song) next to each other, the last and the first included (the loop
   /// goes round). It shuffles again until that holds, up to 1000 tries.
-  static List<Arena> shuffled(Random random) {
-    final order = playable;
+  /// [from]: another list to shuffle (the [easy] ones).
+  static List<Arena> shuffled(Random random, {List<Arena>? from}) {
+    final order = [...from ?? playable];
     bool clashes() {
       for (var i = 0; i < order.length; i++) {
         if (order.length > 1 && order[i].themeId == order[(i + 1) % order.length].themeId) return true;

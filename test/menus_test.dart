@@ -148,18 +148,21 @@ void main() {
         g.flow.labFollowMatch();
       });
       at('initials', () => g.flow.labInitials(5));
+      at('staff', () => g.flow.labShow(Screen.staff));
       return out;
     }
 
     testWithGame<FighterGame>('every screen: each button inside 1280 x 720, at least 80 high, and none hidden under another', newGame, (g) async {
       await g.ready();
       final screens = everyScreen(g);
-      expect(screens.keys, hasLength(11));
+      expect(screens.keys, hasLength(12));
       for (final MapEntry(key: name, value: hits) in screens.entries) {
         expect(hits, isNotEmpty, reason: name);
         for (final h in hits) {
           expect(const Rect.fromLTWH(0, 0, 1280, 720).intersect(h.rect), h.rect, reason: '$name ${h.id}: inside the view');
-          expect(h.rect.height, greaterThanOrEqualTo(MenuLayout.minTouch), reason: '$name ${h.id}: at least 80 high');
+          // (The mouse-only buttons need not be: the main menu's STAFF button, and all on the staff panel but BACK.)
+          final mouseOnly = h.id == 'staff' || (name == 'staff' && h.id != 'back');
+          if (!mouseOnly) expect(h.rect.height, greaterThanOrEqualTo(MenuLayout.minTouch), reason: '$name ${h.id}: at least 80 high');
           // (Its middle chooses it: no other area lies on top of it there.)
           expect(MenuPointer.hitAt(hits, h.rect.center)!.id, h.id, reason: '$name ${h.id}: not hidden');
         }
@@ -170,7 +173,7 @@ void main() {
       await g.ready();
       toMenu(g);
       final hits = g.menuHits;
-      expect([for (final h in hits) h.id], MenuItem.values);
+      expect([for (final h in hits) h.id], [...MenuItem.values, 'staff']);
       for (final item in MenuItem.values) {
         final strip = MenuLayout.menuStrip(item.index), touch = hits[item.index].rect;
         expect(touch.contains(strip.topLeft) && touch.contains(strip.bottomRight - const Offset(1, 1)), isTrue);
@@ -373,6 +376,7 @@ void main() {
       visit(() => g.flow.openSettings());
       visit(() => g.flow.labShow(Screen.leaderboard));
       visit(() => g.flow.labShow(Screen.join));
+      visit(() => g.flow.labShow(Screen.staff));
       visit(g.flow.labPause);
     }
 

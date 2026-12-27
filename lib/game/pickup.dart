@@ -176,7 +176,11 @@ abstract class FloorPickup {
     final ledges = [for (final l in arena.ledges) if (l is! SolidLedge) l]; // (not on a floor block: it might break under it)
     if (ledges.isNotEmpty && _random.nextDouble() < ledgeSpawnChance) {
       final ledge = ledges[_random.nextInt(ledges.length)];
-      final x = spawnX(fighterXs, others: others, from: ledge.left + width / 2, to: ledge.right - width / 2);
+      final x = spawnX(fighterXs, others: others, from: ledge.left + width / 2, to: ledge.right - width / 2, barriers: [
+        for (final w in arena.spikeWalls)
+          if ((w.baseHeight - ledge.height).abs() < 1 && w.centreX + w.width / 2 > ledge.left && w.centreX - w.width / 2 < ledge.right)
+            Barrier(centreX: w.centreX, width: w.width + 2 * spikeClearance, height: w.height), // a spike wall standing on it: items slide off the tacks
+      ]);
       if (x != null) return (x, ledge);
     }
     final x = spawnX(fighterXs,

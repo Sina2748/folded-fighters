@@ -277,6 +277,48 @@ void main() {
       expect(f.currentReach, Fighter.attackReach);
     });
 
+    test('shoved (or blown back) during the last swing: the stick (or fan) crumples once and the hands are free; with a swing left it stays', () {
+      for (final fan in [false, true]) {
+        for (final blown in [false, true]) {
+          for (final last in [true, false]) {
+            final f = make(400), far = make(1200, facingRight: false), shover = make(300);
+            if (fan) {
+              f.pickUpFan();
+            } else {
+              f.pickUpStick();
+            }
+            var breaks = 0;
+            f.onStickBreak = () => breaks++;
+            f.onFanBreak = () => breaks++;
+            final what = '${fan ? 'fan' : 'stick'}, ${blown ? 'blown back' : 'shoved'}, ${last ? 'last swing' : 'a swing left'}';
+            if (last) {
+              // The first swing, all the way through.
+              f.input.attackPressed = true;
+              f.step(dt, far);
+              for (var t = 0.0; t < 1; t += dt) {
+                f.step(dt, far);
+              }
+            }
+            f.input.attackPressed = true;
+            f.step(dt, far);
+            expect(fan ? f.isFanSwing : f.isStickSwing, isTrue, reason: what);
+            if (blown) {
+              f.blownBackBy(shover);
+            } else {
+              f.shovedBy(shover);
+            }
+            expect(breaks, last ? 1 : 0, reason: what);
+            expect(fan ? f.holdsFan : f.holdsStick, !last, reason: what);
+            for (var t = 0.0; t < 1.5; t += dt) {
+              f.step(dt, far);
+            }
+            expect(breaks, last ? 1 : 0, reason: '$what (still once)');
+            expect(f.canPickUp, last, reason: '$what: it can pick up a new item');
+          }
+        }
+      }
+    });
+
     test('being hit knocks the stick away', () {
       final m = fight(600, 600 + 120 * fighterScale); // close enough to punch
       m.p2.pickUpStick();

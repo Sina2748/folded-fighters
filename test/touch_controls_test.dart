@@ -96,6 +96,37 @@ void main() {
       expect(t.active, isFalse);
     });
 
+    test('a finger that slides off the buttons is still followed: back onto one, that one is held (a fresh press)', () {
+      final t = TouchControls();
+      final off = Offset(phone.width * 0.6, phone.height * 0.15); // (no button, not the stick's zone)
+      expect((l.buttonAt(off), l.inStickZone(off), l.onPause(off)), (null, false, false));
+      t.down(2, l.block, l);
+      t.takePresses();
+      t.move(2, off, l);
+      expect(t.holds(TouchTarget.block), isFalse);
+      t.move(2, l.block, l);
+      expect(t.holds(TouchTarget.block), isTrue);
+      expect(t.takePresses(), {TouchTarget.block});
+      t.up(2);
+      expect(t.holds(TouchTarget.block), isFalse);
+      // Off ATTACK, onto JUMP: one JUMP press.
+      t.down(3, l.attack, l);
+      expect(t.takePresses(), {TouchTarget.attack});
+      t.move(3, off, l);
+      expect(t.active, isFalse);
+      expect(t.takePresses(), isEmpty);
+      t.move(3, l.jump, l);
+      t.move(3, l.jump + const Offset(2, 2), l);
+      expect(t.holds(TouchTarget.jump), isTrue);
+      expect(t.takePresses(), {TouchTarget.jump}); // (one press: the small move on it adds none)
+      t.up(3);
+      // A finger that first touched empty space still does nothing.
+      t.down(4, off, l);
+      t.move(4, l.block, l);
+      expect(t.holds(TouchTarget.block), isFalse);
+      expect(t.takePresses(), isEmpty);
+    });
+
     test('a cancel (a call, a system swipe) lets go, and releaseAll lets everything go', () {
       final t = TouchControls();
       t.down(1, Offset(phone.width * 0.2, phone.height * 0.7), l);
@@ -306,6 +337,30 @@ void main() {
       run(g, Stations.enterHoldTime + 0.1);
       expect(g.p1.inStation, isNotNull);
       touchUp(g, 4, g.touchLayout!.action);
+    });
+
+    testWithGame<FighterGame>('flying the quadcopter by touch (no controller ever): lifting the finger lets the stick go, and it slows to a hover', newGame, (g) async {
+      await g.ready();
+      g.match.pinnedArena = Arenas.byId('lanternpalace'); // (a quadcopter station on the floor)
+      await survivalByTouch(g);
+      final st = g.arena.layout.stations.first;
+      g.p1.moveToArena(g.arena.layout, Vector2(st.x, g.floorY), startHeight: st.height);
+      run(g, 0.2);
+      touchDown(g, 4, g.touchLayout!.action);
+      run(g, Stations.enterHoldTime + 0.1);
+      touchUp(g, 4, g.touchLayout!.action);
+      final r = g.match.stations.stateOf(g.p1)!.drone!;
+      final at = Offset(phone.width * 0.2, phone.height * 0.7);
+      touchDown(g, 5, at);
+      touchMove(g, 5, at + const Offset(0, -55)); // up
+      run(g, 0.4);
+      expect(g.inputs[0].stick, isNotNull);
+      expect(r.vy, lessThan(0));
+      touchUp(g, 5, at + const Offset(0, -55));
+      run(g, dt);
+      expect(g.inputs[0].stick, isNull);
+      run(g, 0.5);
+      expect((r.vx, r.vy), (0, 0)); // (hovering)
     });
 
     testWithGame<FighterGame>('the buttons never show in 2 PLAYERS, PARTY 2-4 or the demo, nor after a key press or a mouse click', newGame, (g) async {

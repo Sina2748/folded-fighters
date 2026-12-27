@@ -39,6 +39,10 @@ game's address with `?board` at the end (for example
 window on the same computer and move it to the other monitor. It shows only
 the board, updates by itself and shows what is being played.
 
+Staff options: click the small STAFF button on the main menu (mouse only). It
+opens the leaderboard window, hides menu lines, makes fights simple for new
+players, and clears the scores. The choices are kept in that browser.
+
 ## Run locally
 
 ```sh

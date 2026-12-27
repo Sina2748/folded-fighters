@@ -177,3 +177,60 @@ Task 6.1 (wall and floor materials, tree, spike wall; arena builder step B part 
 - New menus (Part A). lib/game/settings.dart (SettingItem sound/music/shake/rumble with choices + help; GameSettings, MemorySettings, LinkedSettings), menu_pointer.dart (InputKind keys/pad/mouse/touch; MenuHit id/rect/choose/highlight; MenuPointer: one pointer at a time, press on down, choose on up over the same hit, slide off cancels, mouse hover highlights), menu_art.dart (MenuLayout: every rect in the 1280 x 720 view, touch() grows hits to 80; MenuText cached TextPainters; MenuArt strip/card/chip/crown/gear/backdrop/logo/sweep with static Paints and per-size shader caches, menuArtMade counts them), menu_screens.dart (MenuScreens.hits() per screen and render(); StageScenes for the main menu's fighters; MenuMotion; PaperScraps pool of 32). ScreenFlow: Screen.settings (over the match from pause: settingsOverMatch, frozen), MenuItem order survival/twoPlayer/party/howToPlay/leaderboard/settings with labels and help, PauseItem.settings, pointAt/pointChoose/pointSetting/pointInitial/pointInitialsOk/pointPartyStart, any key but controls/other opens the menu from the title. Rumble.enabled (rf_rumble) independent of shakeLevel. main.dart's Listener sends every pointer event to FighterGame.pointerEvent (viewPoint via camera.viewport.globalToLocal); Game.mouseCursor click over hits, none after mouseHideTime still or in a fight. Corner labels at labelPriority 160; the Test Lab labels raised 50 -> 155 (they were drawn under the menus). A press now calls refocus (not while the builder is open): a click used to leave the keyboard unfocused. title_prompt_test.dart removed (the old prompt is gone); new test/menus_test.dart (18) and test/support/menu_pick.dart.
 - Menu movement (Part B). MenuMotion: sweep between screens (not over the match or pause), strip unfold/slide, bars pop, logo fold, Party card unfold with scraps, pause card fold; MenuTiming constants. Drawing only: hits never move (tested), keys act mid-move exactly as in calm mode (tested side by side). Calm = fx.level off or MediaQuery.maybeDisableAnimationsOf (FighterGame.reducedMotion, set from main.dart's Builder). Stage fighters have their own ParticleBudget, stopped and cleared when the menu is left. New test/menu_motion_test.dart (11). FPS 30 s on the main menu, 4 PLAYERS / PARTY 2-4 chosen, Chrome at 75 Hz: before (v0.23.0, port 8098 from a worktree) 75, after 75.
 - Phone controls (Part C). touch_controls.dart: TouchLayout(screen, safe, pauseUnder) in logical px (stick 120/52 at 24 from the safe edges; ATTACK 78, JUMP 64 above, BLOCK 64 left, DASH 56 at (-82,-82), 20 from the safe edges; GET IN pill 132 x 56 or DROP 64 above the stick; PAUSE 44 under the PRISM label via windowPoint(70,118)); buttonAt = nearest centre within r + 8; stick zone left 40% below the top 25% and x > 20. TouchControls: fingers by pointer id, presses on down, slide between buttons (a fresh press), up/cancel let go, releaseAll, held(inStation) with a 0.25 dead zone (up/down only in a station; GET IN held = S held), stationStick, takePresses. touch_icons.dart: the given polygons, cached Paths. touch_layer.dart: TouchLayer in a Stack over the GameWidget inside main.dart's Listener, IgnorePointer, a Ticker repaints; sets game.touchLayout from MediaQuery size + viewPadding; a size change calls touchReleaseAll; upright panel (touch last or iOS/Android, taller than wide) calls phoneUpright (pauses a match). FighterGame: touchControlsShown = playing && survival && !demo && !cpuVsCpu && lastInput touch; _touchToFighters after _readPads ORs touch into player 1 (PAUSE handled first: releases, then Esc); touchReleaseAll on page hidden / rotation / hiding (_touchLetGo writes the release through); flow.idle reset by every touch. chooseFromMenu by touch: 2P/Party with no pads -> menuMessageLeft 2 s "Needs a keyboard or controllers" (drawn on the main menu); survival -> requestFullscreenLandscape (fullscreen.dart conditional import, web: requestFullscreen then screen.orientation.lock, every error swallowed). QA/dev FPS label next to the env label while lastInput is touch (_fpsLabel, never on prod). web/index.html: viewport-fit=cover meta, description, apple-mobile-web-app-title, CSS touch-action none / user-select none / overscroll none; manifest.json name, short_name, fullscreen, landscape, #0C1420, description. New test/touch_controls_test.dart (19: stick dead zone/float/fight vs station, back-swipe edge, three fingers, BLOCK -> ATTACK slide, cancel, touch areas, 4 phone layouts with 47 notch padding, walk+jump+attack in game, touch + key together, pause/hidden/turn let go and RESUME tap is no attack, DROP, GET IN, never in 2P/Party/demo or after a key or mouse, the 2P message, idle). menus_test's guard test now taps 1 PLAYER (a 2 PLAYERS tap by touch no longer starts). Chrome 844 x 391 with scripted touch PointerEvents (positions x1.25: the browser was at 125% zoom): the buttons, the floating stick, PAUSE / RESUME by touch, the upright panel, a key hiding them. Full suite 2360 pass, analyzer clean.
+- Touch controls, three tweaks (c6d48d3, 0724d66, 1c49c87): JUMP moved to the bottom right corner with ATTACK above it, and
+  every control about 15% bigger (DROP / GET IN 10 above the stick so it fits the smallest phone; tests allow the iPhone's
+  21 home bar). PAUSE is placed from the layer's own size, so it no longer lands on the stick after turning; phones start
+  with touch as the last input (TAP TO PLAY); PARTY names use two colours, not a new text per frame. JUMP then 78 like ATTACK.
+- Arena name (ef3a56f): just the flag and the name ("Arena 3:" dropped in Survival), the same in a fight and on the title.
+  Tests: the name in every mode, the longest name on the title clear of the logo, DEMO and the "Arena pinned" note.
+- Main menu and fights (d51c376): the stage fighters for 1 PLAYER, 2 PLAYERS and PARTY 2-4 one size (stageFighterSize
+  1.45), and the faint "Tab  controls" text gone from the bottom of the fights.
+- Chainsaw knockout (800a9b7): a clean cut at the waist by body part (legs and belt below, arms and head above, whichever
+  way the fighter faces); both halves topple and lie flat on the ground, and a half that lands in the sea is gone. Tests
+  for both facings, the parts in each half and the sea.
+- How to Play stations (610de3d): two STATIONS pages (8 pages, never more than 4 cards each) with looping station demos
+  and the numbers taken from Stations; page 8 drawn about 1.5 times closer. Tests: page order, every line fits its card,
+  the demos run three loops the same.
+- Graffiti font (ca1414e): Sedgwick Ave Display (bundled with its licence) for the logo, page titles, banners and pop-up
+  words, 1.2 times bigger; everything else stays Fredoka. Tests: which texts use which font, every banner under 1200 wide.
+- New name and logo (e212aac, 1c40530): Folded Fighters (was Reflex Fighters) in the README, pubspec, web page, manifest
+  and menus; a new logo for the browser tab, the home screen icons and an apple-touch-icon.
+- Shuffled arenas (ef0691f): Arenas.shuffled gives a new order each time the page opens, no two of a country side by side
+  (last and first too). Test over 1000 random orders.
+- Tree trunks (9a5ad61): background now, so fighters, darts and grenades pass through; the top and the branches still
+  stand. Tests for walking through from both sides and shots passing.
+- Menu background (34c57d9, f5f70d0, 9b79e8d): a night origami scene (lake, cranes, boat, paper plane, flowers, animals),
+  standing still when SCREEN SHAKE is off; then calmer without the flowers, frog, fox and butterfly. How to Play's cards made almost
+  solid so the scene barely shows through.
+- Loading screen and first match (27293a1): a loading screen in web/index.html that fades on the first frame; key chips
+  for each human player in round 1 of the first match; a calmer title demo (no banner or middle arena name); two bigger
+  cards per page in How to Play on touch; smaller menu songs; "You beat N fighters" on GAME OVER.
+- CPU and quadcopter (b6ec601): the quadcopter flies 340 sideways and 240 up and down, so a walking fighter can outrun it;
+  the CPU runs early from an enemy missile or a close quadcopter, noticing a moment late, and fights on when cornered.
+  Tests: two running tests and a speed check.
+- HOW TO PLAY fighter (56326c2): the main menu's HOW TO PLAY fighter drawn the same size as the others.
+- Dancing quadcopter (746fbb6): a quadcopter whose pilot is still standing stays out after the round, drifts to a stop
+  and bobs and rocks while the pilot dances (drawing only); its dart counter shows only during the fight.
+- Six bug fixes from the code review (3e355b5): Junie reviewed the whole project and reported nine bugs. The Claude agent
+  fixed six, with tests: the phone station stick, fingers sliding back onto buttons, controllers kept with their players
+  in 2 PLAYERS, no shove through a low barrier, free hands after a shove on the last swing, no items by a spike wall on a
+  ledge. Three rare ones were left for later.
+- STAFF panel (1ba76e8): the Claude agent built it and Junie reviewed it before the commit. A mouse-only panel on the main
+  menu: tick boxes for the menu lines, SIMPLE FIGHTS, idle time, PARTY wins, the high scores window, CLEAR HIGH SCORES and
+  BACK TO NORMAL SETTINGS. The Claude agent then fixed these problems from the review: YES too close to CLEAR HIGH SCORES,
+  saves that failed without a message, the STAFF button coming back after a touch, and SIMPLE FIGHTS after unpinning an arena.
+- YES and NO back in the row (072efe1): the Claude agent moved YES and NO back into the CLEAR HIGH SCORES row ("ARE YOU
+  SURE?" on the left); while it asks, only YES and NO can be clicked there, and YES still counts only when pressed and let
+  go 0.5 s after the question. Tests for double and fast triple clicks, NO and leaving. The same commit added the
+  CHANGELOG lines for the six code review fixes and the AI-LOG entries from the phone controls on.
+- SETTINGS hidden in the pause box too (a449319): the Claude agent made a hidden SETTINGS line leave the pause box as well
+  (RESUME, START AGAIN, QUIT TO MENU in a shorter card); keys, controllers, mouse and touch skip it, and SETTINGS can't be
+  opened while hidden. With it shown, the pause box is as before.
+- Easy first fights in 1 PLAYER (4c11c44): the Claude agent made opponents 1-3 of every run fight in the next three easy
+  arenas (shuffled once per page, round and round), without their stations but with items; from opponent 4 the run carries
+  on through the page's list after the last normal arena played, never repeating an easy one at 4 or 5 nor opponent 3's
+  song at 4, and upcomingArena reads the same plan. Tests over many runs of different lengths.
+- Station hint: Sina noticed that nothing told players how to get into a station and chose the wording with
+  help; the Claude agent built it. Over a ready booth, for each human player in front who could get in now: "HOLD [key]
+  TO GET IN" with that player's chip (S, Down or the controller's down button; two players share one label), the same
+  size on screen at every zoom, drawn once and kept. Not for the CPU, the demo or after a touch; gone after two times in.

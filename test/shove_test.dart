@@ -50,6 +50,25 @@ int dashIn(MatchController m, {double seconds = 1, void Function()? each}) {
 void main() {
   const gap = Fighter.bodyWidth + 40; // P2 just ahead: the dash reaches it on its second frame
 
+  test('never a shove through a low barrier: at 60, 59, 50, 30 and 20 frames a second, the dasher stops at it', () {
+    const barrier = Barrier(centreX: 800, width: 24, height: 80);
+    const layout = ArenaLayout(barriers: [barrier]);
+    const half = Fighter.bodyWidth / 2;
+    for (final fps in [60.0, 59.0, 50.0, 30.0, 20.0]) {
+      final step = 1 / fps;
+      final m = fight(600, barrier.centreX + barrier.width / 2 + half + 1, layout: layout); // (right behind it)
+      var shoves = 0;
+      m.p1.onShove = (_) => shoves++;
+      m.p1.input.dashPressed = true;
+      for (var t = 0.0; t < 1; t += step) {
+        m.update(step);
+      }
+      expect(shoves, 0, reason: '$fps fps');
+      expect(m.p2.isShoved, isFalse, reason: '$fps fps');
+      expect(m.p1.body.right, lessThanOrEqualTo(barrier.centreX - barrier.width / 2 + 0.01), reason: '$fps fps: stopped at it');
+    }
+  });
+
   test('a dash into the other fighter shoves them 250 px, shield up or not', () {
     for (final blocking in [false, true]) {
       final m = fight(600, 600 + gap);
