@@ -219,3 +219,14 @@ Task 6.1 (wall and floor materials, tree, spike wall; arena builder step B part 
   menu: tick boxes for the menu lines, SIMPLE FIGHTS, idle time, PARTY wins, the high scores window, CLEAR HIGH SCORES and
   BACK TO NORMAL SETTINGS. The Claude agent then fixed these problems from the review: YES too close to CLEAR HIGH SCORES,
   saves that failed without a message, the STAFF button coming back after a touch, and SIMPLE FIGHTS after unpinning an arena.
+- YES and NO back in the row (072efe1): the Claude agent moved YES and NO back into the CLEAR HIGH SCORES row ("ARE YOU
+  SURE?" on the left); while it asks, only YES and NO can be clicked there, and YES still counts only when pressed and let
+  go 0.5 s after the question. Tests for double and fast triple clicks, NO and leaving. The same commit added the
+  CHANGELOG lines for the six code review fixes and the AI-LOG entries from the phone controls on.
+- SETTINGS hidden in the pause box too (a449319): the Claude agent made a hidden SETTINGS line leave the pause box as well
+  (RESUME, START AGAIN, QUIT TO MENU in a shorter card); keys, controllers, mouse and touch skip it, and SETTINGS can't be
+  opened while hidden. With it shown, the pause box is as before.
+- Easy first fights in 1 PLAYER (4c11c44): the Claude agent made opponents 1-3 of every run fight in the next three easy
+  arenas (shuffled once per page, round and round), without their stations but with items; from opponent 4 the run carries
+  on through the page's list after the last normal arena played, never repeating an easy one at 4 or 5 nor opponent 3's
+  song at 4, and upcomingArena reads the same plan. Tests over many runs of different lengths.
