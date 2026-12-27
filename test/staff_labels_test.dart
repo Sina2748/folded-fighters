@@ -32,11 +32,23 @@ void main() {
         for (var party = 0; party < StaffSettings.partyChoices.length; party++) {
           for (final (i, (_, label, value, _)) in g.menuScreens.staffActions.indexed) {
             final r = MenuLayout.staffAction(i);
-            final (left, size) = MenuScreens.staffLabelFit(label, value, r);
+            final question = label == 'ARE YOU SURE?', yes = MenuLayout.staffYesIn(r), no = MenuLayout.staffNoIn(r);
+            final (left, size) = MenuScreens.staffLabelFit(label, value, r, end: question ? yes.left : null);
             final end = left + MenuText.width(label, size);
-            final limit = value is String
-                ? r.right - MenuScreens.staffValueInset - MenuText.width(value, MenuScreens.staffTextSize, bold: true) - MenuScreens.staffValueGap
-                : r.right - 28;
+            final limit = question
+                ? yes.left - MenuScreens.staffValueGap
+                : value is String
+                    ? r.right - MenuScreens.staffValueInset - MenuText.width(value, MenuScreens.staffTextSize, bold: true) - MenuScreens.staffValueGap
+                    : r.right - 28;
+            if (question) {
+              // YES and NO: inside the row, apart, each word inside its button.
+              expect(r.contains(yes.topLeft) && r.contains(no.bottomRight), isTrue);
+              expect(no.left - yes.right, greaterThanOrEqualTo(8), reason: 'YES and NO apart');
+              for (final (box, word) in [(yes, 'YES'), (no, 'NO')]) {
+                expect(MenuText.width(word, MenuScreens.yesNoSize, bold: true), lessThan(box.width - 16), reason: word);
+                expect(MenuText.layout(word, MenuScreens.yesNoSize, MenuColours.ink, bold: true).height, lessThan(box.height), reason: word);
+              }
+            }
             expect(end, lessThanOrEqualTo(limit), reason: '$label ($value) at $size');
             expect(size, greaterThanOrEqualTo(MenuScreens.staffTextLeast), reason: label);
             expect(MenuText.layout(label, size, MenuColours.cream).height, lessThan(r.height), reason: '$label: inside its row');

@@ -82,8 +82,17 @@ enum Action { simple, idle, party, board, clear, reset }
 void press(FighterGame g, Action a) => click(g, MenuLayout.staffAction(a.index).center);
 
 /// CLEAR HIGH SCORES' YES and NO (at the right end of its row).
-Offset yes() => MenuLayout.staffYes.center;
-Offset no() => MenuLayout.staffNo.center;
+/// The CLEAR HIGH SCORES row, and its YES and NO while it asks (at its right end).
+Rect clearRow() => MenuLayout.staffAction(Action.clear.index);
+Offset yes() => MenuLayout.staffYesIn(clearRow()).center;
+Offset no() => MenuLayout.staffNoIn(clearRow()).center;
+
+/// A whole click (press and let go) at [view], [held] seconds between them.
+void slowClick(FighterGame g, Offset view, double held) {
+  pointer(g, view, down: true);
+  run(g, held);
+  pointer(g, view, down: false);
+}
 
 /// A mouse button (or a finger) going down or up at [view], on its own.
 void pointer(FighterGame g, Offset view, {required bool down, bool touch = false}) {
@@ -547,7 +556,7 @@ void main() {
         if (asking) press(g, Action.clear);
         draw(g);
         final hits = g.menuHits;
-        expect(hits, hasLength(1 + 6 + 6 + (asking ? 2 : 0)));
+        expect(hits, hasLength(1 + 6 + 6 + (asking ? 1 : 0)), reason: 'asking: YES and NO instead of the row');
         for (final (i, a) in hits.indexed) {
           expect(const Rect.fromLTWH(0, 0, 1280, 720).intersect(a.rect), a.rect, reason: '${a.id} inside the view');
           for (final b in hits.skip(i + 1)) {
@@ -559,18 +568,13 @@ void main() {
         expect(MenuLayout.staffRow(i).top, greaterThan(MenuLayout.staffHeadY + 12), reason: 'under the headings');
       }
       expect(MenuLayout.staffHelp.dy + 14, lessThanOrEqualTo(720));
-      expect(MenuLayout.staffHelp.dy - 14, greaterThan(MenuLayout.staffYes.bottom), reason: 'the help line under YES and NO');
+      expect(MenuLayout.staffHelp.dy - 14, greaterThan(MenuLayout.staffAction(5).bottom), reason: 'the help line under the rows');
     });
   });
 
   group('Junie\'s review', () {
-    testWithGame<FighterGame>('2: YES is away from the CLEAR HIGH SCORES row, and a press begun inside the guard never clears, even let go after it',
-        newGame, (g) async {
+    testWithGame<FighterGame>('2: a press on YES begun inside the guard never clears, even let go after it', newGame, (g) async {
       await g.ready();
-      for (var i = 0; i < 6; i++) {
-        expect(MenuLayout.staffYes.overlaps(MenuLayout.staffAction(i)), isFalse, reason: 'YES off row $i');
-        expect(MenuLayout.staffNo.overlaps(MenuLayout.staffAction(i)), isFalse, reason: 'NO off row $i');
-      }
       g.flow.leaderboard.add(LeaderboardEntry(initials: 'ABC', beaten: 7, when: DateTime(2026)));
       toMenu(g);
       toStaff(g);
@@ -681,5 +685,88 @@ void main() {
       expect([for (final i in m.items) i.dropWeight], everyElement(0));
     });
 
+  });
+
+  group('YES and NO in the CLEAR HIGH SCORES row', () {
+    /// A game on the panel with one score on the board.
+    Future<void> ready(FighterGame g) async {
+      await g.ready();
+      g.flow.leaderboard.add(LeaderboardEntry(initials: 'ABC', beaten: 7, when: DateTime(2026)));
+      toMenu(g);
+      toStaff(g);
+    }
+
+    String clearLabel(FighterGame g) => g.menuScreens.staffActions.firstWhere((a) => a.$1 == 'staff-clear').$2;
+
+    testWithGame<FighterGame>('asking: the same row says ARE YOU SURE? with YES and NO at its right end; nothing below, no row moves', newGame,
+        (g) async {
+      await ready(g);
+      draw(g);
+      final before = {for (final h in g.menuHits) h.id: h.rect};
+      press(g, Action.clear);
+      expect(clearLabel(g), 'ARE YOU SURE?');
+      draw(g);
+      final hits = {for (final h in g.menuHits) h.id: h.rect};
+      for (final id in ['staff-yes', 'staff-no']) {
+        expect(clearRow().contains(hits[id]!.topLeft) && clearRow().contains(hits[id]!.bottomRight), isTrue, reason: '$id inside the row');
+        expect(hits[id]!.center.dx, greaterThan(clearRow().center.dx), reason: '$id on the right');
+      }
+      for (final MapEntry(:key, :value) in before.entries) {
+        if (key != 'staff-clear') expect(hits[key], value, reason: '$key stays where it was');
+      }
+      expect(hits.values.where((r) => r.top >= MenuLayout.staffAction(5).bottom && r != MenuLayout.touch(MenuLayout.back, right: 10)), isEmpty,
+          reason: 'nothing new under the rows');
+    });
+
+    testWithGame<FighterGame>('asking: only YES and NO can be clicked in the row; a click on the question does nothing', newGame, (g) async {
+      await ready(g);
+      press(g, Action.clear);
+      draw(g);
+      expect(hitIds(g), isNot(contains('staff-clear')));
+      run(g, 1);
+      for (final at in [Offset(clearRow().left + 60, clearRow().center.dy), clearRow().center, Offset(clearRow().right - 4, clearRow().center.dy)]) {
+        click(g, at);
+        expect(g.askingToClear, isTrue, reason: 'a click at $at');
+        expect(g.flow.leaderboard.entries, hasLength(1));
+      }
+    });
+
+    for (final (name, clicks) in [
+      ('a double click on the row', [(Action.clear, 0.0), (null, 0.12)]),
+      ('a double click: the second on YES', [(Action.clear, 0.0), (true, 0.12)]),
+      ('a fast triple click on YES', [(Action.clear, 0.0), (true, 0.12), (true, 0.12)]),
+      ('a triple click whose last press is just inside the guard and let go after it', [(Action.clear, 0.0), (true, 0.15), (true, 0.25)]),
+    ]) {
+      testWithGame<FighterGame>('never clears: $name', newGame, (g) async {
+        await ready(g);
+        for (final (what, wait) in clicks) {
+          run(g, wait);
+          draw(g);
+          final at = what == Action.clear ? MenuLayout.staffAction(Action.clear.index).center : (what == true ? yes() : clearRow().center);
+          slowClick(g, at, what == true && wait == 0.25 ? 0.3 : 0.05);
+        }
+        expect(g.flow.leaderboard.entries, hasLength(1));
+        // ...and YES after the guard still works.
+        run(g, FighterGame.askGuardTime);
+        draw(g);
+        click(g, yes());
+        expect(g.flow.leaderboard.entries, isEmpty);
+      });
+    }
+
+    testWithGame<FighterGame>('NO, or leaving the panel, brings back CLEAR HIGH SCORES and clears nothing', newGame, (g) async {
+      await ready(g);
+      press(g, Action.clear);
+      draw(g);
+      run(g, 1);
+      click(g, no());
+      expect((g.askingToClear, clearLabel(g), g.flow.leaderboard.entries.length), (false, 'CLEAR HIGH SCORES', 1));
+      expect(hitIds(g), containsAll(['staff-clear']));
+      expect(hitIds(g), isNot(contains('staff-yes')));
+      press(g, Action.clear);
+      leaveStaff(g);
+      g.update(dt);
+      expect((g.askingToClear, clearLabel(g), g.flow.leaderboard.entries.length), (false, 'CLEAR HIGH SCORES', 1));
+    });
   });
 }

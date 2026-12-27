@@ -154,12 +154,16 @@ class MenuScreens {
   // The staff panel's right-hand rows: the label's size, made smaller (down to the least) when it would come closer than
   // the gap to its value (or the row's end).
   static const double staffTextSize = 27, staffTextLeast = 20, staffValueInset = 40, staffValueGap = 18;
+  static const double yesNoSize = 25; // YES and NO in the CLEAR HIGH SCORES row
 
   /// Where a right-hand row [r]'s [label] starts and its text size: [staffTextSize], or smaller so it ends at least
-  /// [staffValueGap] before its [value] (a text, shown at the right end; true or false: a tick box first).
-  static (double left, double size) staffLabelFit(String label, Object? value, Rect r) {
+  /// [staffValueGap] before its [value] (a text, shown at the right end; true or false: a tick box first), or before
+  /// [end] when given (YES in the CLEAR HIGH SCORES row while it asks).
+  static (double left, double size) staffLabelFit(String label, Object? value, Rect r, {double? end}) {
     final left = r.left + (value is bool ? 84 : 28);
-    final right = value is String ? r.right - staffValueInset - MenuText.width(value, staffTextSize, bold: true) - staffValueGap : r.right - 28;
+    final right = end != null
+        ? end - staffValueGap
+        : (value is String ? r.right - staffValueInset - MenuText.width(value, staffTextSize, bold: true) - staffValueGap : r.right - 28);
     var size = staffTextSize;
     while (size > staffTextLeast && MenuText.width(label, size) > right - left) {
       size--;
@@ -185,12 +189,15 @@ class MenuScreens {
           out.add(MenuHit(('staff', item), MenuLayout.staffRow(i), choose: () => game.staffToggle(item)));
         }
         for (final (i, (id, _, _, choose)) in staffActions.indexed) {
-          out.add(MenuHit(id, MenuLayout.staffAction(i), choose: choose));
-        }
-        if (game.askingToClear) {
-          out
-            ..add(MenuHit('staff-yes', MenuLayout.staffYes, choose: game.staffClearScores))
-            ..add(MenuHit('staff-no', MenuLayout.staffNo, choose: game.staffDontClear));
+          final r = MenuLayout.staffAction(i);
+          if (id == 'staff-clear' && game.askingToClear) {
+            // Asking: only YES and NO in this row (a click on the question does nothing).
+            out
+              ..add(MenuHit('staff-yes', MenuLayout.staffYesIn(r), choose: game.staffClearScores))
+              ..add(MenuHit('staff-no', MenuLayout.staffNoIn(r), choose: game.staffDontClear));
+          } else {
+            out.add(MenuHit(id, r, choose: choose));
+          }
         }
       case Screen.settings:
         for (final item in SettingItem.values) {
@@ -358,15 +365,15 @@ class MenuScreens {
       final r = MenuLayout.staffAction(i).shift(Offset(0, _pressed(id) ? MenuTiming.pressDown : 0));
       MenuArt.strip(canvas, r, chosen: false);
       if (value is bool) MenuArt.tickBox(canvas, Offset(r.left + 42, r.center.dy), value);
-      final (left, size) = staffLabelFit(label, value, r);
+      final asking = id == 'staff-clear' && game.askingToClear;
+      final (left, size) = staffLabelFit(label, value, r, end: asking ? MenuLayout.staffYesIn(r).left : null);
       MenuText.draw(canvas, label, Offset(left, r.center.dy + 1), size, MenuColours.cream);
       if (value is String) MenuText.draw(canvas, value, Offset(r.right - staffValueInset, r.center.dy + 1), staffTextSize, MenuColours.barOn, align: 1, bold: true);
-    }
-    if (game.askingToClear) {
-      for (final (box, text, yesNoId) in [(MenuLayout.staffYes, 'YES', 'staff-yes'), (MenuLayout.staffNo, 'NO', 'staff-no')]) {
+      if (!asking) continue;
+      for (final (box, text, yesNoId) in [(MenuLayout.staffYesIn(r), 'YES', 'staff-yes'), (MenuLayout.staffNoIn(r), 'NO', 'staff-no')]) {
         final b = box.shift(Offset(0, _pressed(yesNoId) ? MenuTiming.pressDown : 0));
         MenuArt.strip(canvas, b, chosen: true);
-        MenuText.draw(canvas, text, Offset(b.center.dx, b.center.dy + 1), 25, MenuColours.ink, align: 0.5, bold: true);
+        MenuText.draw(canvas, text, Offset(b.center.dx, b.center.dy + 1), yesNoSize, MenuColours.ink, align: 0.5, bold: true);
       }
     }
     final help = game.staffNoteLeft > 0

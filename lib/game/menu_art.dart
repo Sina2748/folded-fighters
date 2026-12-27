@@ -43,13 +43,15 @@ abstract final class MenuLayout {
   static Rect menuStrip(int i) => Rect.fromLTWH(80, 176 + i * 80.0, 410, 70);
   static const Rect staffButton = Rect.fromLTWH(80, 666, 110, 34); // small, under the strips (the mouse only)
 
-  // The staff panel: the menu's six tick boxes on the left, the six other options on the right; under them CLEAR HIGH
-  // SCORES' YES and NO (away from its row, so a double click on it never lands on YES), BACK and the help line.
-  // (Six rows a side fill it: for more, make the 74 and the 62 smaller.)
+  // The staff panel: the menu's six tick boxes on the left, the six other options on the right; BACK and the help line
+  // under them. (Six rows a side fill it: for more, make the 74 and the 62 smaller.)
   static const double staffHeadY = 142;
   static Rect staffRow(int i) => Rect.fromLTWH(100, 166 + i * 74.0, 480, 62);
   static Rect staffAction(int i) => Rect.fromLTWH(640, 166 + i * 74.0, 540, 62);
-  static const Rect staffYes = Rect.fromLTWH(880, 610, 140, 52), staffNo = Rect.fromLTWH(1040, 610, 140, 52);
+
+  /// CLEAR HIGH SCORES asking "ARE YOU SURE?": YES and NO at the right end of its own [row] (the question on the left).
+  static Rect staffYesIn(Rect row) => Rect.fromLTWH(row.right - 250, row.top + 8, 110, row.height - 16);
+  static Rect staffNoIn(Rect row) => Rect.fromLTWH(row.right - 126, row.top + 8, 110, row.height - 16);
   static const Offset staffHelp = Offset(700, 690);
 
   static const double stageFloorY = 566, stageLeft = 560;
