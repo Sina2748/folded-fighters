@@ -185,21 +185,44 @@ class MatchController {
   bool get _wantSimple => simpleFights && pinnedArena == null;
   bool _arenaSimple = false;
 
+  /// The same for the stations alone: none with SIMPLE FIGHTS, nor in 1 PLAYER's easy fights (opponents 1 to
+  /// [easyFirstFights]: the items fall as usual there). Never in a pinned arena.
+  bool get _wantNoStations => _wantSimple || (_easyFightNow && pinnedArena == null);
+  bool _arenaNoStations = false;
+
+  /// The round about to start is one of 1 PLAYER's easy fights (set by [arenaForRound]).
+  bool _easyFightNow = false;
+
   /// Where 2 PLAYERS is in [arenas]: each round is in the next one, wrapping
   /// round at the end. It carries on from match to match until the page is
   /// reloaded, so back-to-back matches keep showing new arenas (-1: no round
   /// played yet: the first one is a random arena, and the loop goes on from there).
   int _twoPlayerArena = -1;
 
-  /// Survival: where this run starts in [arenas]. Opponent 1 fights there, and
-  /// each next opponent in the next arena. The first run after loading the page
-  /// starts in a random arena; every later run starts in the arena after the one
-  /// the last run ended in, so the next game is always somewhere new, even
-  /// right after losing.
-  int _survivalStart = 0;
+  /// 1 PLAYER: the first this-many opponents of every run fight in easy arenas ([easyArenas]), so new players can learn.
+  static const int easyFirstFights = 3;
 
-  /// Survival: the arena the latest run was in (-1: no run yet since loading).
-  int _survivalLast = -1;
+  /// The easy arenas 1 PLAYER's runs start in, in their order: the game gives it [Arenas.easy] shuffled once when the
+  /// page opens. Each run takes the next [easyFirstFights] of them, and the list goes round. Unset (tests): Arenas.easy.
+  List<Arena> easyArenas = Arenas.easy;
+
+  /// Where the next run's easy arenas start in [easyArenas].
+  int _easyNext = 0;
+
+  /// 1 PLAYER: where the next normal arena (opponent 4 on) is in [arenas]: just after the last normal one played, so
+  /// each run carries on from there (a run that ends in its easy fights uses none up). -1: no run yet since the page
+  /// opened (the first starts at a random place).
+  int _normalNext = -1;
+
+  /// This run's arenas so far, opponent 1 first ([upcomingArena] may plan one ahead), and after each normal one the
+  /// place in [arenas] after it (null after an easy one). [_runEasy]: its easy arenas; [_cursor]: where planning goes on
+  /// in [arenas]; [_planArenas] and [_planSimple]: the list and SIMPLE FIGHTS it was planned with.
+  final List<Arena> _runPlan = [];
+  final List<int?> _runPlanNext = [];
+  List<Arena> _runEasy = const [];
+  int _cursor = 0;
+  List<Arena>? _planArenas;
+  bool _planSimple = false;
 
   /// The dice for where the 2 PLAYERS loop, the first Survival run and the demo start.
   final Random _rng;
@@ -241,11 +264,15 @@ class MatchController {
   /// of [arenas] in their order (the page's shuffle) and round again, however many there are:
   /// 2 PLAYERS: the first round in a random arena, then each round in the next
   /// one (carrying on across matches).
-  /// Survival: opponent 1 in the run's first arena (see [_survivalStart]), then each opponent in the next one
-  /// (opponent n in arenas[(start + n - 1) mod the number of arenas]).
+  /// Survival (1 PLAYER): opponents 1 to [easyFirstFights] in the next easy arenas ([easyArenas], round and round from
+  /// run to run; set up without their stations, see [_wantNoStations]), then each opponent in the next arena of [arenas], carrying on after the last one an earlier run
+  /// played there (the first run from a random place). Opponents 4 and 5 never repeat one of the run's easy arenas,
+  /// and opponent 4 never has opponent 3's song (both skip to the next). With SIMPLE FIGHTS on, [arenas] is the easy
+  /// list and every opponent goes through it the same way, with no easy fights first. See [_survivalArena].
   /// The demo: the first round in a random arena, then each round in the next one (across its matches too).
   /// Called once at the start of each round.
   Arena? arenaForRound() {
+    _easyFightNow = false;
     if (pinnedArena != null) return pinnedArena;
     if (!arenasRotate) return null;
     final all = arenas;
@@ -255,8 +282,11 @@ class MatchController {
       return all[max(0, _demoArena) % all.length]; // (a position from a longer list wraps)
     }
     if (mode == GameMode.survival) {
-      _survivalLast = (_survivalStart + survivalPlace - 1) % all.length; // (wraps, whatever the list's length)
-      return all[_survivalLast];
+      final n = run.opponent, a = _survivalArena(n, played: n - 1);
+      final next = _runPlanNext[n - 1];
+      if (next != null) _normalNext = next; // (a normal arena played: the next run carries on after it)
+      _easyFightNow = next == null; // (an easy fight: no stations)
+      return a;
     }
     // 2 PLAYERS: the very first round a random arena, then every round the next one.
     _twoPlayerArena = _twoPlayerArena < 0 ? _rng.nextInt(all.length) : (_twoPlayerArena + 1) % all.length; // (wraps)
@@ -270,7 +300,7 @@ class MatchController {
     if (pinnedArena != null) return pinnedArena;
     if (!arenasRotate || demo) return null;
     final all = arenas;
-    if (mode == GameMode.survival) return all[(_survivalStart + survivalPlace) % all.length];
+    if (mode == GameMode.survival) return _survivalArena(run.opponent + 1, played: run.opponent);
     return _twoPlayerArena < 0 ? null : all[(_twoPlayerArena + 1) % all.length];
   }
 
@@ -300,9 +330,60 @@ class MatchController {
   /// The arena's name has moved up out of the banner's way (the fight is on: smaller, higher, see the game).
   bool get arenaLineInFight => phase == MatchPhase.fighting;
 
-  /// Survival: the current opponent's arena's place in the run, 1 to the
-  /// number of arenas (1 is where the run started; after the last it is 1 again).
-  int get survivalPlace => (run.opponent - 1) % arenas.length + 1;
+  /// 1 PLAYER: start planning a new run's arenas (see [arenaForRound]).
+  void _startRunPlan() {
+    _runPlan.clear();
+    _runPlanNext.clear();
+    if (_normalNext < 0) _normalNext = _rng.nextInt(arenas.length); // (the first run since the page opened)
+    _cursor = _normalNext % arenas.length;
+    final easy = easyArenas, count = simpleFights || easy.isEmpty ? 0 : easyFirstFights;
+    _runEasy = [for (var i = 0; i < count; i++) easy[(_easyNext + i) % easy.length]];
+    if (easy.isNotEmpty) _easyNext = (_easyNext + count) % easy.length;
+    _planArenas = arenas;
+    _planSimple = simpleFights;
+  }
+
+  /// 1 PLAYER: opponent [n]'s arena in this run, planning on as far as needed; the first [played] are played already
+  /// (when [arenas] or SIMPLE FIGHTS changed since, the ones after those are planned again: from the next round on).
+  Arena _survivalArena(int n, {required int played}) {
+    if (!identical(_planArenas, arenas) || _planSimple != simpleFights) {
+      final keep = min(max(0, played), _runPlan.length);
+      _runPlan.removeRange(keep, _runPlan.length);
+      _runPlanNext.removeRange(keep, _runPlanNext.length);
+      if (simpleFights) _runEasy = const []; // (SIMPLE FIGHTS: its own easy list for every fight)
+      _cursor = max(0, _normalNext) % arenas.length;
+      _planArenas = arenas;
+      _planSimple = simpleFights;
+    }
+    while (_runPlan.length < n) {
+      _planNext();
+    }
+    return _runPlan[n - 1];
+  }
+
+  /// Plan the run's next opponent's arena.
+  void _planNext() {
+    final n = _runPlan.length + 1, easyCount = _runEasy.length;
+    if (n <= easyCount) {
+      _runPlan.add(_runEasy[n - 1]);
+      _runPlanNext.add(null);
+      return;
+    }
+    final all = arenas, len = all.length;
+    bool fits(Arena a) {
+      if (easyCount > 0 && n <= easyCount + 2 && _runEasy.contains(a)) return false; // 4 and 5: none of the easy ones again
+      if (easyCount > 0 && n == easyCount + 1 && a.themeId == _runPlan.last.themeId) return false; // 4: not 3's song
+      return true;
+    }
+    var pick = _cursor % len;
+    for (var tries = 0; tries < len && !fits(all[(_cursor + tries) % len]); tries++) {
+      pick = (_cursor + tries + 1) % len;
+    }
+    if (!fits(all[pick])) pick = _cursor % len; // (nothing fits: a very short list; the next one anyway)
+    _cursor = (pick + 1) % len;
+    _runPlan.add(all[pick]);
+    _runPlanNext.add(_cursor);
+  }
 
   /// The arena's name for the start of each round, while it shows ([arenaLineOpacity]; '' otherwise): just its name,
   /// "Paper Temple", in every mode (no number: the flag and the name, as on the title).
@@ -317,11 +398,11 @@ class MatchController {
   /// darts, mines or gasoline left over. (The game moves its floor and camera
   /// to the new world; the CPU's ledge graph is per layout.)
   void _applyArena(Arena a) {
-    final simple = _arenaSimple = _wantSimple;
+    final simple = _arenaSimple = _wantSimple, noStations = _arenaNoStations = _wantNoStations;
     arena = a;
     _placeAtStarts(a);
     hazards.useArena(a.layout);
-    stations.useLayout(simple ? a.layout.withoutStations() : a.layout);
+    stations.useLayout(noStations ? a.layout.withoutStations() : a.layout);
     for (final item in [...items, if (!fanItemOn) fanPickup]) {
       item
         ..dropWeight = simple ? 0 : a.itemWeight(item.kind)
@@ -1388,7 +1469,7 @@ class MatchController {
     hitStopLeft = 0;
     roundEndsAtFirstKo = mode != GameMode.party; // (4 PLAYERS: the last one standing wins)
     final next = arenaForRound();
-    if (next != null && (next != arena || _wantSimple != _arenaSimple)) _applyArena(next); // a new arena for this round (everything from the last one is cleared)
+    if (next != null && (next != arena || _wantSimple != _arenaSimple || _wantNoStations != _arenaNoStations)) _applyArena(next); // a new arena for this round (everything from the last one is cleared)
     hazards.startRound(); // walls whole again, fans calm, springs ready
     stations.startRound(); // every station whole, empty and charged
     for (final f in fighters) {
@@ -1615,7 +1696,6 @@ class MatchController {
     matchWinner = 0;
     lastRoundWinner = 0;
     run.start(); // the best run stays
-    // A new Survival run: a random first arena the first time, then the arena after where the last run ended.
-    if (mode == GameMode.survival) _survivalStart = _survivalLast < 0 ? _rng.nextInt(arenas.length) : (_survivalLast + 1) % arenas.length;
+    if (mode == GameMode.survival) _startRunPlan(); // a new Survival run: its easy arenas first (see [arenaForRound])
   }
 }

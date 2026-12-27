@@ -10,6 +10,7 @@ Newest first. See [version.dart](lib/game/version.dart) for how the numbers work
 - A dash can no longer push someone through a wall.
 - Being pushed during the last swing of a stick now leaves your hands free.
 - Items no longer appear next to a spike wall on a ledge.
+- In 1 PLAYER, the first three fights of every run are in easy arenas without stations.
 
 ## 0.28.0 (26 Dec 2026)
 - When a quadcopter wins the round it stays in the air and dances with its pilot, bobbing up and down, instead of disappearing.
