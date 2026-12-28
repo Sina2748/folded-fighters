@@ -4,6 +4,7 @@ Every release to prod gets a version number and a short list of what changed.
 Newest first. See [version.dart](lib/game/version.dart) for how the numbers work.
 
 ## Unreleased (on QA, coming in the next release)
+- In 1 PLAYER the CPU attacks less often in the first 3 fights of every run, so new players have time to learn: about 40% as often as before in fight 1, 60% in fight 2 and 80% in fight 3 (punches, jump attacks, shoves and items alike), with longer pauses between attacks. It still walks, jumps, blocks and dodges as before. From fight 4 on, and in the other modes, nothing changes.
 - The CONTROLS box is gone: Tab, and a controller's Share / View / minus button or touchpad click, now do nothing in a fight (only Esc, a controller's Options and the phone's pause button pause the game).
 - The pause box has a HOW TO PLAY line between SETTINGS and QUIT TO MENU: it opens the How to Play pages over the paused fight, and BACK or Esc goes back to the pause box. It works with the keys, a controller, the mouse and a finger, hides when the STAFF panel hides HOW TO PLAY, and left alone it goes back to the title like the pause box.
 - How to Play's Dash card shows both controller buttons that dash: Circle and L1 (B and LB on Xbox, A and L on Nintendo).

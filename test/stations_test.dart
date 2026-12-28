@@ -1632,6 +1632,7 @@ void main() {
       final l = layoutOf([station(Pieces.airStrike, 600)]);
       const keen = CpuLevel(reactionTime: 0.1, blockChance: 0, attackRange: 100, aggression: 1);
       final m = cpuMatch(l, 600, 1300, level: keen);
+      m.cpu.attackPace = 1; // (the usual pace: 1 PLAYER's first fights are calmer, see cpu_calm_test.dart)
       getIn(m);
       for (var t = 0.0; t < Stations.useTime - 0.5 && m.p1.koCause == null; t += dt) {
         m.update(dt);
