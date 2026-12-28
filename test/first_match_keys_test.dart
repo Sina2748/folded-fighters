@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:reflex_fighters/game/arenas.dart';
 import 'package:reflex_fighters/game/fighter_game.dart';
 import 'package:reflex_fighters/game/first_match_keys.dart';
 import 'package:reflex_fighters/game/gamepad.dart';
@@ -50,8 +51,19 @@ void main() {
   testWithGame<FighterGame>('1 PLAYER, keys: player 1\'s row on the left through the countdown and 4 s of the fight, then it fades out', newGame, (g) async {
     await g.ready();
     g.lastInput = InputKind.keys;
+    // Nobody plays player 1 here, so nothing may end the round before the row has faded: the CPU stands still, and
+    // SIMPLE FIGHTS (set up the way the game does it: the easy arenas only) keeps the falling items and the stations
+    // out and the arena easy (no pits, sea, spikes, fans or springs). Without this the CPU knocked player 1 out in
+    // time in about 1 run in 14.
+    g.match.labSetCpuFrozen(true);
+    g.match
+      ..simpleFights = true
+      ..arenas = Arenas.easy;
     start(g, GameMode.survival);
     expect(g.match.phase, MatchPhase.countdown);
+    expect(Arenas.isEasy(g.match.arena!), isTrue);
+    expect(g.match.items.every((item) => item.dropWeight == 0), isTrue);
+    expect(g.match.stations.all, isEmpty);
     final rows = g.firstMatchKeys;
     expect(rows, hasLength(1));
     final r = rows.single;

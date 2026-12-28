@@ -230,7 +230,17 @@ Task 6.1 (wall and floor materials, tree, spike wall; arena builder step B part 
   arenas (shuffled once per page, round and round), without their stations but with items; from opponent 4 the run carries
   on through the page's list after the last normal arena played, never repeating an easy one at 4 or 5 nor opponent 3's
   song at 4, and upcomingArena reads the same plan. Tests over many runs of different lengths.
-- Station hint: Sina noticed that nothing told players how to get into a station and chose the wording with
+- Station hint (a2b369e): Sina noticed that nothing told players how to get into a station and chose the wording with
   help; the Claude agent built it. Over a ready booth, for each human player in front who could get in now: "HOLD [key]
   TO GET IN" with that player's chip (S, Down or the controller's down button; two players share one label), the same
   size on screen at every zoom, drawn once and kept. Not for the CPU, the demo or after a touch; gone after two times in.
+- Test failing by chance: a test failed once on GitHub (2515 passed, 1 failed). The Claude agent measured it (14
+  failures in 200 runs) and found the cause: the CPU knocked out a player nobody was controlling before the test's
+  checks were done. It fixed that test and one similar one (the arena name in 1 PLAYER) by freezing the CPU, without
+  weakening any check; both then passed 200 runs in a row. Tests only: nothing changes for players.
+- Lighter soft shadows (7d44d8e): a long run on the Mac showed the tab's memory growing from 195 MB to 1.6 GB in 8.4 hours of
+  the title demo, and the blurred shadows were part of the cause (the browser's drawing engine made new textures for
+  them every frame). The Claude agent drew the fighters' and the items' ground shadows as one soft gradient made once,
+  and the figure's and the front arm's shadows by blurring a layer instead of the shape; the shadows look the same.
+  After about an hour the new version used 203 MB and the old one 315 MB. Junie reviewed it, found no bugs and pointed
+  out a missing test for the figure's and the arm's shadows, which was added. The overnight run is still to come.
