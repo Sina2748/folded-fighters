@@ -4,6 +4,8 @@ Every release to prod gets a version number and a short list of what changed.
 Newest first. See [version.dart](lib/game/version.dart) for how the numbers work.
 
 ## Unreleased (on QA, coming in the next release)
+
+## 0.30.0 (28 Dec 2026)
 - The game uses less memory in the browser over long sessions: the soft shadows of the fighters and the items are drawn in a lighter way that looks the same.
 
 ## 0.29.0 (27 Dec 2026)
