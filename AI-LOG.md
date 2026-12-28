@@ -244,3 +244,9 @@ Task 6.1 (wall and floor materials, tree, spike wall; arena builder step B part 
   and the figure's and the front arm's shadows by blurring a layer instead of the shape; the shadows look the same.
   After about an hour the new version used 203 MB and the old one 315 MB. Junie reviewed it, found no bugs and pointed
   out a missing test for the figure's and the arm's shadows, which was added. The overnight run is still to come.
+- Repository renamed (7b00a4c): Sina renamed the GitHub repository from reflex-fighters to folded-fighters. The Claude
+  agent pointed the local copy at the new address, changed the README's links and the workflow's comments (the build
+  already takes the web path from the repository's name), and checked after GitHub's build that the game and QA open
+  at the new addresses with none of their files missing (version 0.30.0 on both). The old address now shows "not
+  found", as there is no forwarding repository. The game's code name (reflex_fighters) and saved data (rf_...) keep
+  the old name, so high scores and settings stay.
