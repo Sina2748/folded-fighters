@@ -250,7 +250,7 @@ Task 6.1 (wall and floor materials, tree, spike wall; arena builder step B part 
   at the new addresses with none of their files missing (version 0.30.0 on both). The old address now shows "not
   found", as there is no forwarding repository. The game's code name (reflex_fighters) and saved data (rf_...) keep
   the old name, so high scores and settings stay.
-- No more CONTROLS box, HOW TO PLAY in the pause box: Sina asked to remove the Tab box. The Claude agent first listed
+- No more CONTROLS box, HOW TO PLAY in the pause box (cead1cb): Sina asked to remove the Tab box. The Claude agent first listed
   what else Tab and the box did, and asked before going on. It removed the box, its screen and Tab's handling (Tab now
   does nothing anywhere and the browser's focus stays on the game), and Share / View / minus and the touchpad click (only
   Esc, Options and the phone's pause button pause). It added a HOW TO PLAY line to the pause box (keys, controller,
