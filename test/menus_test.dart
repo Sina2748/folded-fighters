@@ -142,6 +142,10 @@ void main() {
       at('party', () => g.flow.labShow(Screen.join));
       at('pause', g.flow.labPause);
       at('settings over pause', () => g.flow.openSettings(from: Screen.paused));
+      at('how to play over pause', () {
+        g.flow.labPause();
+        g.flow.openHowTo(from: Screen.paused);
+      });
       at('still there', () => g.flow.labPause(stillThere: true));
       at('results', () {
         g.match.labWinnerScreen(1);
@@ -155,7 +159,7 @@ void main() {
     testWithGame<FighterGame>('every screen: each button inside 1280 x 720, at least 80 high, and none hidden under another', newGame, (g) async {
       await g.ready();
       final screens = everyScreen(g);
-      expect(screens.keys, hasLength(12));
+      expect(screens.keys, hasLength(13));
       for (final MapEntry(key: name, value: hits) in screens.entries) {
         expect(hits, isNotEmpty, reason: name);
         for (final h in hits) {
@@ -217,7 +221,7 @@ void main() {
       pickMenu(g.flow, MenuItem.twoPlayer);
       run(g, MatchController.countdownTime + 0.1);
       expect(g.menuHits, isEmpty);
-      for (final at in [const Offset(640, 360), MenuLayout.back.center, MenuLayout.pauseStrip(0).center]) {
+      for (final at in [const Offset(640, 360), MenuLayout.back.center, MenuLayout.pauseStrip(0, 5).center]) {
         click(g, at);
       }
       expect(g.flow.screen, Screen.playing);
@@ -334,7 +338,8 @@ void main() {
       g.flow.handleKey(FlowKey.back); // pause
       run(g, 0.5);
       g.flow.handleKey(FlowKey.up);
-      g.flow.handleKey(FlowKey.up); // (QUIT TO MENU, then SETTINGS)
+      g.flow.handleKey(FlowKey.up);
+      g.flow.handleKey(FlowKey.up); // (QUIT TO MENU, HOW TO PLAY, then SETTINGS)
       expect(g.flow.pauseChoice, PauseItem.settings);
       final before = (g.match.roundTimeLeft, g.p1.position.x, g.p2.position.x, g.match.phase);
       g.flow.handleKey(FlowKey.choose);
@@ -344,6 +349,79 @@ void main() {
       g.flow.handleKey(FlowKey.back);
       expect((g.flow.screen, g.flow.pauseChoice), (Screen.paused, PauseItem.settings));
       expect((g.match.roundTimeLeft, g.p1.position.x, g.p2.position.x, g.match.phase), before);
+    });
+
+    testWithGame<FighterGame>('HOW TO PLAY from the pause box by mouse and by a finger (on a phone-sized window): over the frozen fight, its music on; BACK returns to the pause box on HOW TO PLAY', newGame, (g) async {
+      for (final (touch, w, h) in [(false, 1280.0, 720.0), (true, 844.0, 390.0), (true, 667.0, 375.0)]) {
+        g.onGameResize(Vector2(w, h));
+        await g.ready();
+        g.flow.labShow(Screen.mainMenu);
+        g.match.labStartMatch(GameMode.survival);
+        g.flow.labFollowMatch();
+        run(g, MatchController.countdownTime + 0.5);
+        g.flow.handleKey(FlowKey.back); // pause
+        run(g, 0.5);
+        draw(g);
+        final strip = MenuLayout.pauseStrip(PauseItem.howToPlay.index, 5);
+        final before = (g.match.roundTimeLeft, g.p1.position.x, g.p2.position.x);
+        click(g, strip.center, touch: touch, w: w, h: h);
+        final why = 'touch: $touch, $w x $h';
+        expect((g.flow.screen, g.flow.howToOverMatch, g.flow.howToPage), (Screen.howToPlay, true, 0), reason: why);
+        expect((g.flow.frozen, g.fightOnScreen), (true, true), reason: why);
+        expect(FighterGame.musicFor(g.flow.screen, overMatch: g.flow.overPausedMatch), MusicTrack.fight, reason: why);
+        run(g, 0.5);
+        expect(g.flow.howToTouch, touch, reason: '$why: the phone\'s pages after a finger');
+        draw(g);
+        click(g, MenuLayout.howToRight.center, touch: touch, w: w, h: h); // the page arrow
+        expect(g.flow.howToPage, 1, reason: why);
+        run(g, 3);
+        expect((g.match.roundTimeLeft, g.p1.position.x, g.p2.position.x), before, reason: '$why: nothing moved');
+        click(g, MenuLayout.back.center, touch: touch, w: w, h: h); // BACK
+        expect((g.flow.screen, g.flow.pauseChoice), (Screen.paused, PauseItem.howToPlay), reason: why);
+        run(g, 0.5);
+        draw(g);
+        click(g, MenuLayout.pauseStrip(0, 5).center, touch: touch, w: w, h: h); // RESUME
+        expect(g.flow.screen, Screen.playing, reason: why);
+        g.flow.labShow(Screen.title);
+      }
+    });
+
+    test('the pause box with its five lines fits the 1280 x 720 view (all of it shows on a phone too): title, strips and the note inside, none overlapping', () {
+      final card = MenuLayout.pauseCardFor(5), title = MenuLayout.pauseTitle(5);
+      const view = Rect.fromLTWH(0, 0, 1280, 720);
+      expect(view.intersect(card), card);
+      expect(card.top, greaterThan(40)); // (room above for the HUD's names under the veil)
+      expect(title.dy - 54 / 2, greaterThan(card.top), reason: 'PAUSED inside the card');
+      expect(title.dy + 54 / 2, lessThan(MenuLayout.pauseStrip(0, 5).top), reason: 'PAUSED over the first strip');
+      for (var i = 0; i < 5; i++) {
+        final r = MenuLayout.pauseStrip(i, 5), t = MenuLayout.touch(r, right: 10);
+        expect(card.inflate(-8).intersect(r), r, reason: 'strip $i inside the card');
+        expect(t.height, greaterThanOrEqualTo(MenuLayout.minTouch), reason: 'strip $i: at least 80 high to touch');
+        if (i > 0) expect(t.top, greaterThanOrEqualTo(MenuLayout.touch(MenuLayout.pauseStrip(i - 1, 5), right: 10).bottom), reason: 'strip $i: not over the one above');
+      }
+      expect(card.bottom - MenuLayout.pauseStrip(4, 5).bottom, MenuLayout.pauseCard.bottom - MenuLayout.pauseStrip(3, 4).bottom, reason: 'the same room under the last line');
+      expect(card.bottom + 36 + 28 / 2, lessThan(720), reason: 'the "controller disconnected" note under the card still shows');
+      // On a phone the whole view is scaled down to fit (black bars, nothing cut off): each line stays a finger wide.
+      for (final (w, h) in [(844.0, 390.0), (667.0, 375.0), (568.0, 320.0)]) {
+        final scale = min(w / 1280, h / 720);
+        expect(MenuLayout.touch(MenuLayout.pauseStrip(0, 5), right: 10).height * scale, greaterThan(35), reason: '$w x $h: ${(80 * scale).round()} px high');
+      }
+    });
+
+    testWithGame<FighterGame>('60 s with no key on HOW TO PLAY over the pause box: back to the title by itself, the match left', newGame, (g) async {
+      await g.ready();
+      toMenu(g);
+      pickMenu(g.flow, MenuItem.twoPlayer);
+      run(g, MatchController.countdownTime + 0.5);
+      g.flow.handleKey(FlowKey.back);
+      g.flow.pauseChoice = PauseItem.howToPlay;
+      g.flow.handleKey(FlowKey.choose);
+      expect(g.flow.howToOverMatch, isTrue);
+      run(g, ScreenFlow.menuIdleTime - 1);
+      expect(g.flow.screen, Screen.howToPlay);
+      run(g, 1 + dt);
+      expect(g.flow.screen, Screen.title);
+      expect(g.match.demo, isTrue); // (the players' match was left: nothing recorded)
     });
 
     testWithGame<FighterGame>('60 s with no key on SETTINGS goes to the title (leaving the match first, if opened from the pause box)', newGame, (g) async {

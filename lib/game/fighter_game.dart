@@ -36,6 +36,7 @@ import 'key_chips.dart';
 import 'leaderboard.dart';
 import 'match.dart';
 import 'menu.dart';
+import 'menu_art.dart';
 import 'pickup.dart';
 import 'scale.dart';
 import 'screens.dart';
@@ -327,8 +328,19 @@ class FighterGame extends FlameGame with KeyboardEvents {
   /// How to Play's pages of cards and their little looping demos (Task 8.1).
   final howTo = HowToPlay();
 
-  /// How to Play shows the controller's buttons (one is connected), not the keys; it switches live.
-  bool get howToShowsPad => pads.connected > 0;
+  /// How to Play shows the buttons of what was used last: a key press shows the keys, a controller's button or its
+  /// stick (past the dead zone: a resting stick's drift doesn't count) that controller's buttons. Before either (or
+  /// after the mouse or a finger, which change nothing here): the controller's if one is connected. It switches live.
+  bool get howToShowsPad => _keysOrPad != InputKind.keys && pads.connected > 0;
+  InputKind? _keysOrPad; // the last of the keyboard and the controllers used (null: neither yet)
+
+  /// How to Play's key set colours: over a paused PARTY match, each set in the colour of the fighter it plays (grey:
+  /// nobody plays with it); everywhere else player 1's blue and player 2's orange.
+  KeyColours get howToKeyColours {
+    if (!flow.howToOverMatch || match.mode != GameMode.party) return HowToPlay.playerColours;
+    Color colourOf(InputSource set) => switch (flow.party.slotOf(set)) { final i? => roster[i].colour, null => HowToPlay.unusedKeys };
+    return (colourOf(const InputSource.keysA()), colourOf(const InputSource.keysB()));
+  }
   FlowKey? _keyRepeat; // How to Play: the Left or Right key held now (it repeats like a held controller direction)
   double _keyRepeatLeft = 0;
   Set<LogicalKeyboardKey> _keysHeld = const {}; // the keys held now (from the last key event)
@@ -534,7 +546,7 @@ class FighterGame extends FlameGame with KeyboardEvents {
       _hintFade = List.filled(all.length, 0);
     }
     if (flow.screen != Screen.playing) {
-      if (flow.screen == Screen.paused || flow.screen == Screen.controls || flow.screen == Screen.stillThere || flow.settingsOverMatch) return;
+      if (flow.screen == Screen.paused || flow.screen == Screen.stillThere || flow.overPausedMatch) return;
       _hintCode.fillRange(0, _hintCode.length, 0);
       _hintFade.fillRange(0, _hintFade.length, 0);
       return;
@@ -1207,11 +1219,11 @@ class FighterGame extends FlameGame with KeyboardEvents {
 
   /// The music each screen wants (Task 7.8): the fight's during a match (paused too), the menus' on the menu
   /// screens, and none on the title or its demo (it fades out when the demo starts, and the menu's fades in after).
-  /// ([overMatch]: SETTINGS opened from the pause box keeps the fight's music.)
+  /// ([overMatch]: SETTINGS or HOW TO PLAY opened from the pause box keeps the fight's music.)
   static MusicTrack? musicFor(Screen s, {bool overMatch = false}) => switch (s) {
-        Screen.playing || Screen.paused || Screen.controls || Screen.stillThere => MusicTrack.fight,
-        Screen.settings => overMatch ? MusicTrack.fight : MusicTrack.menu,
-        Screen.mainMenu || Screen.howToPlay || Screen.leaderboard || Screen.initials || Screen.results || Screen.join || Screen.staff => MusicTrack.menu,
+        Screen.playing || Screen.paused || Screen.stillThere => MusicTrack.fight,
+        Screen.settings || Screen.howToPlay => overMatch ? MusicTrack.fight : MusicTrack.menu,
+        Screen.mainMenu || Screen.leaderboard || Screen.initials || Screen.results || Screen.join || Screen.staff => MusicTrack.menu,
         Screen.title => null,
       };
 
@@ -1942,10 +1954,10 @@ class FighterGame extends FlameGame with KeyboardEvents {
       sounds.music.newMatch(); // (the arena songs start over in a new match; within one they carry on)
     }
     sounds.music.update(dt, // (real time: the fades go on under the Test Lab panel too)
-        want: musicFor(flow.screen, overMatch: flow.settingsOverMatch),
+        want: musicFor(flow.screen, overMatch: flow.overPausedMatch),
         song: match.arena?.themeId, // Task 11.1: the arena's own song, if its theme has one
         next: match.upcomingArena?.themeId,
-        dim: flow.screen == Screen.paused || flow.screen == Screen.controls || flow.screen == Screen.stillThere);
+        dim: flow.screen == Screen.paused || flow.screen == Screen.stillThere || flow.howToOverMatch); // (HOW TO PLAY over the pause: still quiet)
     super.update(frozen ? 0 : gameDt);
     for (final f in fighters) {
       if (f.floats) {
@@ -2162,12 +2174,11 @@ class FighterGame extends FlameGame with KeyboardEvents {
     v.position = Vector2(builderFocus.dx + shift.dx, builderFocus.dy + shift.dy);
   }
 
-  /// Is the fight on screen? During a match (playing, paused, the Tab
-  /// controls box or "Still there?") and in the title screen's demo. On the
-  /// menus, How to Play, the leaderboard, the initials and the results
-  /// screen, nothing from the fight is drawn (see [FightOnly]).
+  /// Is the fight on screen? During a match (playing, paused, SETTINGS or HOW TO PLAY over the paused match, or
+  /// "Still there?") and in the title screen's demo. On the menus, How to Play from the main menu, the leaderboard,
+  /// the initials and the results screen, nothing from the fight is drawn (see [FightOnly]).
   bool get fightOnScreen =>
-      flow.demoRunning || flow.settingsOverMatch || const {Screen.playing, Screen.paused, Screen.controls, Screen.stillThere}.contains(flow.screen);
+      flow.demoRunning || flow.overPausedMatch || const {Screen.playing, Screen.paused, Screen.stillThere}.contains(flow.screen);
 
   /// The short-lived effects (sparks, bursts, splashes...) in the world now (tests).
   int get effectCount => world.children.where(_isEffect).length;
@@ -2220,7 +2231,7 @@ class FighterGame extends FlameGame with KeyboardEvents {
     if (!_padsSeen) return;
     if (pads.anyPress) {
       sounds.unlock(); // (the browser may not count a controller as a "user gesture": harmless)
-      lastInput = InputKind.pad;
+      lastInput = _keysOrPad = InputKind.pad;
       if (flow.screen == Screen.title) flow.handleKey(FlowKey.choose); // any controller button opens the menu
     }
     if (flow.screen == Screen.join) {
@@ -2261,7 +2272,7 @@ class FighterGame extends FlameGame with KeyboardEvents {
       if (flow.screen == Screen.playing) flow.handleKey(FlowKey.back); // the normal pause box
       if (flow.screen == Screen.paused) padLostNote = padLostMessage;
     }
-    if (flow.screen != Screen.paused && !flow.settingsOverMatch) padLostNote = null; // (gone once the match goes on)
+    if (flow.screen != Screen.paused && !flow.overPausedMatch) padLostNote = null; // (gone once the match goes on)
   }
 
   /// How to Play: a held Left or Right key flips on through the pages, with the menus' repeat timing.
@@ -2317,7 +2328,7 @@ class FighterGame extends FlameGame with KeyboardEvents {
     }
   }
 
-  /// On the title, any key opens the menu: but M (sound), Tab, and modifier keys on their own. (The Test Lab's keys
+  /// On the title, any key opens the menu: but M (sound), Tab (it does nothing anywhere), and modifier keys on their own. (The Test Lab's keys
   /// are taken before this.)
   static bool opensMenuFromTitle(LogicalKeyboardKey k) => !{
         LogicalKeyboardKey.keyM, LogicalKeyboardKey.tab, //
@@ -2338,7 +2349,7 @@ class FighterGame extends FlameGame with KeyboardEvents {
     if (builderOpen) return KeyEventResult.ignored; // (the builder's own screen has the keys)
     if (event is KeyDownEvent) {
       sounds.unlock(); // any key press lets the browser play sound (the Test Lab's too)
-      lastInput = InputKind.keys;
+      lastInput = _keysOrPad = InputKind.keys;
     }
     if (!isProd && lab.enabled) {
       // Test Lab keys first; while its panel is open, no key reaches the game.
@@ -2391,12 +2402,7 @@ class _Screens extends PositionComponent {
   _Screens(this.game) : super(priority: 150); // over the fighters, under the Test Lab panel
   final FighterGame game;
 
-  static const Color dim = Color(0x99000000); // laid over the frozen match
-  static const Color boxColour = Color(0xF00E1A2B);
-
   static const double titleSize = 56; // a screen's own title ("PRISM WINS!"...) is this big or bigger, in the graffiti font
-  static const double controlsBoxPadWidth = 760; // the Tab / Share box with its controller column
-
 
   static TextPaint _style(double size, Color colour) => UiText.paint(size, colour, title: size >= titleSize, display: size >= titleSize);
 
@@ -2405,27 +2411,17 @@ class _Screens extends PositionComponent {
     _style(size, colour).render(canvas, text, Vector2(x, y), anchor: anchor);
   }
 
-  /// A box in the middle of the screen, over a dimmed match.
-  void _box(Canvas canvas, double width, double height) {
-    canvas.drawRect(const Rect.fromLTWH(0, 0, FighterGame.arenaWidth, FighterGame.arenaHeight), Paint()..color = dim);
-    final box = Rect.fromCenter(
-        center: const Offset(FighterGame.arenaWidth / 2, FighterGame.arenaHeight / 2), width: width, height: height);
-    canvas.drawRRect(RRect.fromRectAndRadius(box, const Radius.circular(14)), Paint()..color = boxColour);
-    canvas.drawRRect(
-        RRect.fromRectAndRadius(box, const Radius.circular(14)),
-        Paint()
-          ..color = FighterGame.grey
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2);
-  }
-
   @override
   void render(Canvas canvas) {
     final flow = game.flow, menus = game.menuScreens;
     switch (flow.screen) {
       case Screen.howToPlay:
-        menus.backdrop(canvas);
-        game.howTo.render(canvas, flow.howToPage, pad: game.howToShowsPad, touch: flow.howToTouch); // (Task 8.1: pages of cards)
+        if (flow.howToOverMatch) {
+          MenuArt.fillView(canvas, MenuColours.veil); // (over a paused match: the frozen fight behind a dark veil, as SETTINGS)
+        } else {
+          menus.backdrop(canvas);
+        }
+        game.howTo.render(canvas, flow.howToPage, pad: game.howToShowsPad, touch: flow.howToTouch, keys: game.howToKeyColours); // (Task 8.1: pages of cards)
       case Screen.leaderboard:
       case Screen.title:
       case Screen.mainMenu:
@@ -2437,8 +2433,6 @@ class _Screens extends PositionComponent {
       case Screen.initials:
       case Screen.playing:
         break;
-      case Screen.controls:
-        _controlsBox(canvas);
       case Screen.results:
         if (game.winnerSpotlight) _spotlight(canvas);
     }
@@ -2521,69 +2515,6 @@ class _Screens extends PositionComponent {
   /// The middle of slot [i]'s card.
   static double joinCardX(int i) =>
       (FighterGame.arenaWidth - (4 * joinCardWidth + 3 * joinCardGap)) / 2 + joinCardWidth / 2 + i * (joinCardWidth + joinCardGap);
-
-
-  /// The moves table: [left] is the move names' column, rows [gap] apart from [topY] (headers above it).
-  /// In Survival one player uses either set of keys, so the headers say so.
-  void _movesTable(Canvas canvas, double left, double topY, double gap, {required bool survival, bool pad = false}) {
-    final p1X = left + 205, p2X = left + 335, padX = left + 465; // (room for "Throw item away")
-    _write(canvas, 'MOVES', left, topY - 55, 28, colour: FighterGame.grey, anchor: Anchor.centerLeft);
-    _write(canvas, survival ? 'KEYS' : 'P1', p1X, topY - 55, 26, colour: FighterGame.blue, anchor: Anchor.centerLeft);
-    _write(canvas, survival ? 'OR' : 'P2', p2X, topY - 55, 26,
-        colour: survival ? FighterGame.blue : FighterGame.orange, anchor: Anchor.centerLeft);
-    if (pad) _write(canvas, 'PAD', padX, topY - 55, 26, anchor: Anchor.centerLeft);
-    for (var i = 0; i < Move.values.length; i++) {
-      final Move(label: move, :p1, :p2) = Move.values[i];
-      final y = topY + i * gap;
-      _write(canvas, move, left, y, 26, anchor: Anchor.centerLeft);
-      KeyChips.draw(canvas, [(KeyChips.chips(p1), FighterGame.blue)], p1X, y, 22, centred: false); // (the same chips as How to Play)
-      KeyChips.draw(canvas, [(KeyChips.chips(p2), survival ? FighterGame.blue : FighterGame.orange)], p2X, y, 22, centred: false);
-      if (pad) KeyChips.draw(canvas, [(KeyChips.chips(Move.values[i].padButtons), FighterGame.white)], padX, y, 22, centred: false);
-    }
-  }
-
-  /// Tab during a match: the keys in a box over the frozen fight.
-  void _controlsBox(Canvas canvas) {
-    const cx = FighterGame.arenaWidth / 2;
-    if (game.match.mode == GameMode.party) return _partyControlsBox(canvas);
-    final pad = game.howToShowsPad; // a controller connected: its column of button chips too
-    _box(canvas, pad ? controlsBoxPadWidth : 700, 600);
-    _write(canvas, 'CONTROLS', cx, 120, 44, colour: FighterGame.white);
-    _movesTable(canvas, cx - (pad ? 275 : 210), 225, 42, survival: game.match.mode == GameMode.survival, pad: pad);
-    if (pad) {
-      KeyChips.draw(canvas, [([const KeyPart.text('Tab or Esc,  or'), KeyPart(Move.controls.pad), const KeyPart.text('back to the fight')], FighterGame.grey)], cx, 624, 20);
-    } else {
-      _write(canvas, 'Tab or Esc  back to the fight', cx, 624, 20, colour: FighterGame.grey);
-    }
-  }
-
-  /// 4 PLAYERS (Task 10.1): each slot playing and what drives it (a key set or a controller, with its own labels).
-  void _partyControlsBox(Canvas canvas) {
-    const cx = FighterGame.arenaWidth / 2;
-    _box(canvas, 1080, 560);
-    _write(canvas, 'CONTROLS', cx, 140, 44);
-    var y = 230.0;
-    for (final f in game.match.fighters) {
-      final i = game.match.playerOf(f) - 1, src = game.flow.party.slots[i].source;
-      final r = roster[i];
-      _write(canvas, r.name, 160, y, 30, colour: r.colour, anchor: Anchor.centerLeft);
-      final style = src != null && src.isPad ? game.pads.styleOf(src.pad) : null;
-      String b(String button) => KeyChips.label(button, style);
-      final what = switch (src?.kind) {
-        SourceKind.keysA => 'Left keys:  A D move   W jump   F attack   G block   H dash   S drop item',
-        SourceKind.keysB => 'Right keys:  Arrows move   Up jump   , attack   . block   / dash   Down drop item',
-        SourceKind.pad => 'Controller:  stick move   ${b('Cross')} jump   ${b('Square')} attack   ${b('R1')} block   ${b('Circle')} dash   Down drop item',
-        null => '(nobody: it stands still)',
-      };
-      _write(canvas, what, 330, y, 22, anchor: Anchor.centerLeft);
-      y += 70;
-    }
-    _write(canvas, 'Everyone vs everyone, last one standing wins the round. First to ${game.match.winsNeeded}.', cx, 560, 22,
-        colour: FighterGame.grey);
-    _write(canvas, 'Tab or Esc  back to the fight', cx, 610, 20, colour: FighterGame.grey);
-  }
-
-
 }
 
 /// Test Lab: the small yellow labels for the switches that are on (fixed on screen).

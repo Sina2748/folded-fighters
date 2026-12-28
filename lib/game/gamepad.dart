@@ -89,7 +89,6 @@ enum PadAction {
   choose, // Cross or Square (menus)
   back, // Circle or Options (menus)
   pause, // Options (in a match)
-  controls, // Share or the touchpad click
 }
 
 /// One controller this frame: what it holds, what just went down, and the menu repeats.
@@ -271,7 +270,6 @@ class Gamepads {
       if (pad.button(PadButton.cross) || pad.button(PadButton.square)) PadAction.choose,
       if (pad.button(PadButton.circle) || pad.button(PadButton.options)) PadAction.back,
       if (pad.button(PadButton.options)) PadAction.pause,
-      if (pad.button(PadButton.share) || pad.button(PadButton.touchpad)) PadAction.controls,
     };
   }
 
@@ -322,8 +320,8 @@ class Gamepads {
   static Set<PadAction> pressedOf(List<PadFrame> pads) => {for (final p in pads) ...p.pressed};
 
   /// The screen keys this frame, from every controller (the menus take any of them).
-  /// [inFight]: the match is being played, and only Options (pause) and Share (controls) are for the
-  /// screens; other presses still send [FlowKey.other], which only resets the idle timer.
+  /// [inFight]: the match is being played, and only Options (pause) is for the screens; other presses (Share and the
+  /// touchpad click too: they do nothing) still send [FlowKey.other], which only resets the idle timer.
   List<FlowKey> flowKeys({required bool inFight}) {
     final keys = <FlowKey>[];
     for (final f in frames) {
@@ -331,7 +329,6 @@ class Gamepads {
       final p = f.pressed;
       if (inFight) {
         if (p.contains(PadAction.pause)) keys.add(FlowKey.back);
-        if (p.contains(PadAction.controls)) keys.add(FlowKey.controls);
       } else {
         for (final (action, key) in const [
           (PadAction.up, FlowKey.up),
@@ -343,7 +340,6 @@ class Gamepads {
         }
         if (p.contains(PadAction.choose)) keys.add(FlowKey.choose);
         if (p.contains(PadAction.back)) keys.add(FlowKey.back);
-        if (p.contains(PadAction.controls)) keys.add(FlowKey.controls);
       }
       if (keys.length == before && f.anyPress) keys.add(FlowKey.other);
     }

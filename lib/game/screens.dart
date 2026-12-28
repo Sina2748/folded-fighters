@@ -12,12 +12,12 @@ import 'sound_list.dart';
 import 'staff_settings.dart';
 
 /// Which screen is showing. A match is going on in [playing], [paused],
-/// [controls] (the keys, over the frozen match), [stillThere], [initials]
-/// and [results]; on the others the match waits on its title phase.
-enum Screen { title, mainMenu, howToPlay, leaderboard, playing, paused, controls, stillThere, initials, results, join, settings, staff }
+/// [stillThere], [initials] and [results] (and under [settings] or [howToPlay] opened from the pause box); on the
+/// others the match waits on its title phase.
+enum Screen { title, mainMenu, howToPlay, leaderboard, playing, paused, stillThere, initials, results, join, settings, staff }
 
 /// What a key means for moving between screens (see [ScreenFlow.keyFor]).
-enum FlowKey { up, down, left, right, choose, back, controls, other }
+enum FlowKey { up, down, left, right, choose, back, other }
 
 /// The main menu's choices, top to bottom: what each says, and the help line under the stage for it. (The code
 /// names stay as they were: survival is "1 PLAYER", party "PARTY 2-4", leaderboard "HIGH SCORES".)
@@ -34,7 +34,7 @@ enum MenuItem {
 }
 
 /// The pause box's choices.
-enum PauseItem { resume, restart, settings, mainMenu }
+enum PauseItem { resume, restart, settings, howToPlay, mainMenu }
 
 /// The SETTINGS screen's lines: its four rows, then RESET SETTINGS and BACK side by side under them.
 enum SettingsLine {
@@ -66,7 +66,7 @@ class ScreenFlow {
 
   // --- Tuning numbers ---
   static const double partyResultsTime = 5; // 4 PLAYERS: the winner shows this long, then the JOIN screen again
-  static const double menuIdleTime = 60; // (the staff panel can make it shorter, see [idleTime]) no key this long on a menu screen, the pause box or the controls box: back to the title
+  static const double menuIdleTime = 60; // (the staff panel can make it shorter, see [idleTime]) no key this long on a menu screen or the pause box: back to the title
   static const double idlePauseTime = 60; // (the same) no key this long during a match: "Still there?"
   static const double idleQuitTime = 10; // ...and this much longer: back to the title
   static const double keyGuardTime = 0.4; // a menu or results screen ignores keys this long after it appears...
@@ -163,6 +163,15 @@ class ScreenFlow {
   /// SETTINGS is showing over a paused match.
   bool get settingsOverMatch => screen == Screen.settings && settingsFrom == Screen.paused;
 
+  /// Where HOW TO PLAY was opened from: the main menu or the pause box (then the fight waits, frozen, behind it).
+  Screen howToFrom = Screen.mainMenu;
+
+  /// HOW TO PLAY is showing over a paused match.
+  bool get howToOverMatch => screen == Screen.howToPlay && howToFrom == Screen.paused;
+
+  /// SETTINGS or HOW TO PLAY is showing over a paused match (it stays frozen behind, and its music plays on).
+  bool get overPausedMatch => settingsOverMatch || howToOverMatch;
+
   /// Seconds since the last key (on a menu screen, or during a match).
   double idle = 0;
 
@@ -170,14 +179,13 @@ class ScreenFlow {
   double stillThereLeft = 0;
 
   /// The flow key for [key]: Up/Down are W/S or the arrows; Enter, Space
-  /// or either player's attack key chooses; Esc goes back; Tab shows the controls.
+  /// or either player's attack key chooses; Esc goes back. (Tab is just another key: it does nothing.)
   static FlowKey keyFor(LogicalKeyboardKey key) {
     if (key == LogicalKeyboardKey.keyW || key == LogicalKeyboardKey.arrowUp) return FlowKey.up;
     if (key == LogicalKeyboardKey.keyS || key == LogicalKeyboardKey.arrowDown) return FlowKey.down;
     if (key == LogicalKeyboardKey.keyA || key == LogicalKeyboardKey.arrowLeft) return FlowKey.left;
     if (key == LogicalKeyboardKey.keyD || key == LogicalKeyboardKey.arrowRight) return FlowKey.right;
     if (key == LogicalKeyboardKey.escape) return FlowKey.back;
-    if (key == LogicalKeyboardKey.tab) return FlowKey.controls;
     final choose = {
       LogicalKeyboardKey.enter,
       LogicalKeyboardKey.space,
@@ -191,7 +199,7 @@ class ScreenFlow {
   /// What each main menu line says.
   String menuLabel(MenuItem item) => item.label;
 
-  static const pauseLabels = {PauseItem.resume: 'RESUME', PauseItem.restart: 'START AGAIN', PauseItem.settings: 'SETTINGS', PauseItem.mainMenu: 'QUIT TO MENU'};
+  static const pauseLabels = {PauseItem.resume: 'RESUME', PauseItem.restart: 'START AGAIN', PauseItem.settings: 'SETTINGS', PauseItem.howToPlay: 'HOW TO PLAY', PauseItem.mainMenu: 'QUIT TO MENU'};
 
   /// What RESET SETTINGS and BACK say, and the help line under the settings for each line.
   static const settingsButtonLabels = {SettingsLine.reset: 'RESET SETTINGS', SettingsLine.back: 'BACK'};
@@ -200,7 +208,7 @@ class ScreenFlow {
   static const resultsLabels = {ResultsItem.playAgain: 'PLAY AGAIN', ResultsItem.mainMenu: 'MAIN MENU'};
 
   /// The match stands still (nothing moves, no timer runs).
-  bool get frozen => screen == Screen.paused || screen == Screen.controls || screen == Screen.stillThere || settingsOverMatch;
+  bool get frozen => screen == Screen.paused || screen == Screen.stillThere || overPausedMatch;
 
   /// The title screen's demo is playing behind the title text.
   bool get demoRunning => screen == Screen.title && match.demo;
@@ -210,16 +218,16 @@ class ScreenFlow {
       screenAge, TitleTicker.lines(top: leaderboard.entries.firstOrNull, streak: match.streak));
 
   /// Tell the second-screen board what is happening. The demo is on the
-  /// title screen, so the board shows nothing playing.
+  /// title screen, so the board shows nothing playing. (SETTINGS or HOW TO PLAY over a paused match: still paused.)
   void reportLive(LiveReporter live, DateTime now) =>
-      live.report(screen: screen.name, mode: match.mode.name, beaten: match.run.beaten, now: now);
+      live.report(screen: overPausedMatch ? Screen.paused.name : screen.name, mode: match.mode.name, beaten: match.run.beaten, now: now);
 
   /// The title and the menu screens (no match of the players' going on;
   /// the title may show the demo).
   bool get onMenus =>
       screen == Screen.title ||
       screen == Screen.mainMenu ||
-      screen == Screen.howToPlay ||
+      (screen == Screen.howToPlay && howToFrom != Screen.paused) ||
       screen == Screen.leaderboard ||
       screen == Screen.join ||
       screen == Screen.staff ||
@@ -281,15 +289,15 @@ class ScreenFlow {
         if (!match.demo) match.startDemo(); // the title always plays the demo (also after a Test Lab jump)
         match.update(dt); // no idle timers: the demo just goes on
       case Screen.mainMenu:
-      case Screen.howToPlay:
       case Screen.leaderboard:
       case Screen.staff:
         idle += dt;
         if (idle >= idleTime) _toTitle();
+      case Screen.howToPlay:
       case Screen.settings:
         idle += dt;
         if (idle >= idleTime) {
-          if (settingsOverMatch) match.leave(); // (opened from the pause box: the match ends first, as from there)
+          if (overPausedMatch) match.leave(); // (opened from the pause box: the match ends first, as from there)
           _toTitle();
         }
       case Screen.join:
@@ -321,8 +329,7 @@ class ScreenFlow {
         match.update(dt); // its own 8 s idle return to the title (and the CPU vs CPU loop)
         syncToMatch();
       case Screen.paused:
-      case Screen.controls:
-        // Someone pressed Esc or Tab and walked away: after a while, leave the match
+        // Someone pressed Esc and walked away: after a while, leave the match
         // (nothing recorded, as with MAIN MENU from the pause box) and play the demo again.
         idle += dt;
         if (idle >= idleTime) {
@@ -368,7 +375,6 @@ class ScreenFlow {
           _toTitle();
         }
       case Screen.paused:
-      case Screen.controls:
         idle += hidden;
         if (idle >= idleTime) {
           match.leave();
@@ -378,6 +384,12 @@ class ScreenFlow {
         idle += hidden;
         if (idle >= idleTime) {
           if (settingsOverMatch) match.leave();
+          _toTitle();
+        }
+      case Screen.howToPlay when howToOverMatch:
+        idle += hidden;
+        if (idle >= idleTime) {
+          match.leave();
           _toTitle();
         }
       case Screen.mainMenu:
@@ -431,7 +443,7 @@ class ScreenFlow {
     idle = 0; // any key, from either player
     switch (screen) {
       case Screen.title:
-        if (key != FlowKey.controls && key != FlowKey.other) {
+        if (key != FlowKey.other) {
           // Any key opens the menu: the game sends the other keys that count as choose (it leaves out M, Tab, modifier
           // keys alone and the Test Lab's keys, see FighterGame.opensMenuFromTitle).
           match.stopDemo(); // clears the arena, so the players' match starts clean
@@ -486,8 +498,7 @@ class ScreenFlow {
           howToPage++;
           _sound(Sfx.uiMove);
         } else if (key == FlowKey.back || key == FlowKey.choose) {
-          screen = Screen.mainMenu; // (the cursor stays on the item you came from)
-          _sound(Sfx.uiBack);
+          leaveHowTo();
         }
         return true;
       case Screen.leaderboard:
@@ -497,21 +508,10 @@ class ScreenFlow {
         }
         return true;
       case Screen.playing:
-        if (key == FlowKey.controls) {
-          screen = Screen.controls; // the keys, over the frozen match
-          _sound(Sfx.uiPause);
-          return true;
-        }
         if (key != FlowKey.back) return false; // every other key is for the fighters
         screen = Screen.paused;
         pauseChoice = PauseItem.resume;
         _sound(Sfx.uiPause);
-        return true;
-      case Screen.controls:
-        if (key == FlowKey.controls || key == FlowKey.back || key == FlowKey.choose) {
-          screen = Screen.playing; // Tab again, Esc or Enter: back to the fight
-          _sound(Sfx.uiPause);
-        }
         return true;
       case Screen.paused:
         switch (key) {
@@ -640,10 +640,16 @@ class ScreenFlow {
   }
 
   /// Up or Down on the main menu: the next line showing, round and round.
-  /// The pause box's lines now, top to bottom: SETTINGS only while the staff panel shows it on the main menu.
+  /// The pause box's lines now, top to bottom: SETTINGS and HOW TO PLAY only while the staff panel shows them on the
+  /// main menu.
   List<PauseItem> get pauseItems => [
         for (final item in PauseItem.values)
-          if (item != PauseItem.settings || staff.isShown(MenuItem.settings)) item,
+          if (switch (item) {
+            PauseItem.settings => staff.isShown(MenuItem.settings),
+            PauseItem.howToPlay => staff.isShown(MenuItem.howToPlay),
+            _ => true,
+          })
+            item,
       ];
 
   /// Up or Down in the pause box: the next line showing, round and round.
@@ -762,6 +768,28 @@ class ScreenFlow {
     idle = 0;
   }
 
+  /// HOW TO PLAY from the main menu or the pause box ([from]), on its first page.
+  /// Never while the staff panel hides HOW TO PLAY.
+  void openHowTo({Screen from = Screen.mainMenu}) {
+    if (!staff.isShown(MenuItem.howToPlay)) return;
+    howToFrom = from;
+    screen = Screen.howToPlay; // (on its first page)
+    idle = 0;
+  }
+
+  /// BACK, Esc, or Enter on the last page of HOW TO PLAY: back where it came from (the pause box with HOW TO PLAY
+  /// highlighted, or the main menu with the cursor on the item you came from).
+  void leaveHowTo() {
+    _sound(Sfx.uiBack);
+    if (howToFrom == Screen.paused) {
+      screen = Screen.paused;
+      pauseChoice = PauseItem.howToPlay;
+    } else {
+      screen = Screen.mainMenu;
+    }
+    idle = 0;
+  }
+
   /// BACK or Esc on SETTINGS: back where it came from (the pause box with SETTINGS highlighted, or the main menu).
   void leaveSettings() {
     _sound(Sfx.uiBack);
@@ -820,7 +848,7 @@ class ScreenFlow {
         match.start(GameMode.survival);
         _toPlaying();
       case MenuItem.howToPlay:
-        screen = Screen.howToPlay;
+        openHowTo();
       case MenuItem.leaderboard:
         leaderboard.reload();
         screen = Screen.leaderboard;
@@ -838,6 +866,8 @@ class ScreenFlow {
         _toPlaying();
       case PauseItem.settings:
         openSettings(from: Screen.paused); // (the fight stays frozen behind it)
+      case PauseItem.howToPlay:
+        openHowTo(from: Screen.paused); // (the same)
       case PauseItem.mainMenu:
         _leaveToMenu();
     }
@@ -907,6 +937,7 @@ class ScreenFlow {
   void labShow(Screen menuScreen) {
     if (match.phase != MatchPhase.title) match.leave();
     leaderboard.reload();
+    settingsFrom = howToFrom = Screen.mainMenu; // (no match behind it)
     screen = menuScreen;
     if (menuScreen == Screen.howToPlay) howToPage = 0; // (also when it was showing already)
     idle = 0;

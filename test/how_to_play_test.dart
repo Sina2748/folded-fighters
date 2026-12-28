@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:flame_test/flame_test.dart';
+import 'package:flutter/gestures.dart' show PointerDownEvent, PointerUpEvent;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reflex_fighters/game/controls.dart';
@@ -10,6 +11,10 @@ import 'package:reflex_fighters/game/fighter_game.dart';
 import 'package:reflex_fighters/game/gamepad.dart';
 import 'package:reflex_fighters/game/how_to_play.dart';
 import 'package:reflex_fighters/game/key_chips.dart';
+import 'package:reflex_fighters/game/menu.dart';
+import 'package:reflex_fighters/game/menu_pointer.dart' show InputKind;
+import 'package:reflex_fighters/game/party.dart';
+import 'package:reflex_fighters/game/roster.dart';
 import 'package:reflex_fighters/game/screens.dart';
 import 'package:reflex_fighters/game/sounds.dart';
 import 'package:reflex_fighters/game/stations.dart';
@@ -96,6 +101,16 @@ void main() {
             KeyChips.style = style;
             for (final (pad, touch) in [(false, false), (true, false), (false, true)]) {
               expect(HowToPlay.nameRowWidth(cards[i], pad: pad, touch: touch), lessThan(room), reason: '${cards[i].name} (pad: $pad, touch: $touch, $style)');
+            }
+          }
+          KeyChips.style = PadStyle.playStation;
+        } else if (cards[i].buttons.isNotEmpty) {
+          // The buttons on their own row under the name (Dash: Circle and L1 with a controller), every way they show.
+          for (final style in PadStyle.values) {
+            KeyChips.style = style;
+            for (final (pad, touch) in [(false, false), (true, false), (false, true)]) {
+              final w = KeyChips.width(HowToPlay.buttonLabels(cards[i].buttons, pad: pad, touch: touch), HowToPlay.buttonSize);
+              expect(w, lessThan(room), reason: '${cards[i].name} (pad: $pad, touch: $touch, $style)');
             }
           }
           KeyChips.style = PadStyle.playStation;
@@ -253,8 +268,20 @@ void main() {
     // "In the air too": jump + attack, the first key of each.
     expect(show(HowToPlay.buttonLabels([Move.jump, Move.attack], pad: false)), '[W] + [F] | [Up] + [,]');
     expect(show(HowToPlay.buttonLabels([Move.jump, Move.attack], pad: true)), '[Cross] + [Square]');
-    expect(show(HowToPlay.movesHint(pad: false)), 'Pause [Esc] | Controls [Tab]');
-    expect(show(HowToPlay.movesHint(pad: true)), 'Pause [Options] | Controls [Share]');
+    // Dash with a controller: Circle and L1 (both dash), in the pad's own names when drawn.
+    expect(show(HowToPlay.buttonLabels([Move.dash], pad: true)), '[Circle] [L1]');
+    expect(show(HowToPlay.buttonLabels([Move.dash], pad: false)), '[H] | [/] [3]'); // (the keys as before)
+    expect(show(HowToPlay.buttonLabels([Move.dash], pad: false, touch: true)), '[Dash]');
+    // The line under the moves: Pause only (one group, drawn centred), no Controls.
+    expect(show(HowToPlay.movesHint(pad: false)), 'Pause [Esc]');
+    expect(show(HowToPlay.movesHint(pad: true)), 'Pause [Options]');
+    expect(show(HowToPlay.movesHint(pad: false, touch: true)), 'Pause [Pause]');
+    expect(Move.values.map((m) => m.label), isNot(contains('Controls')));
+    // The line under the first moves page: how to walk (both key sets, or the stick and the D-pad, or the phone's stick).
+    expect(show(HowToPlay.moveLine(pad: false)), 'Move | [A] [D] | [Arrows]');
+    expect(HowToPlay.moveLine(pad: false).map((g) => g.$2), [FighterGame.grey, FighterGame.blue, FighterGame.orange]);
+    expect(show(HowToPlay.moveLine(pad: true)), 'Move [stick] [D-pad]');
+    expect(show(HowToPlay.moveLine(pad: false, touch: true)), 'Move [Stick]');
     expect(Move.attack.p1, ['F']); // (one key per chip, from the shared data)
     for (final page in HowToPlay.pages) {
       for (final card in page) {
@@ -263,39 +290,59 @@ void main() {
     }
   });
 
-  test('the PlayStation face buttons are round symbol chips, as wide as a chip is tall; L1, R1, Options, Share stay text', () {
+  test('the first MOVES page shows how to move: a line under its 4 cards (still at most 4), on the phone under its second half', () {
+    expect(HowToPlay.moveLinePage, 0);
+    expect(HowToPlay.pages[HowToPlay.moveLinePage], hasLength(HowToPlay.maxCards));
+    expect([HowToPlay.movesHintPage, HowToPlay.hintLinePage, HowToPlay.partyLinePage], isNot(contains(HowToPlay.moveLinePage)));
+    expect(HowToPlay.pages.every((p) => p.length <= HowToPlay.maxCards), isTrue);
+    expect(HowToPlay.pages.expand((p) => p).any((c) => c.buttons.contains(Move.move)), isFalse); // (a line, not a card)
+    // It fits across the screen between the page arrows, with each style and on a phone.
+    for (final style in PadStyle.values) {
+      KeyChips.style = style;
+      for (final (pad, touch) in [(false, false), (true, false), (false, true)]) {
+        final w = KeyChips.width(HowToPlay.moveLine(pad: pad, touch: touch), 17);
+        expect(w, lessThan(HowToPlay.gridRight - HowToPlay.gridLeft - 200), reason: '$style pad $pad touch $touch: $w');
+      }
+    }
+    KeyChips.style = PadStyle.playStation;
+    // On a phone the first page is two phone pages: the line is under the second one.
+    expect([for (final p in HowToPlay.phonePages) if (p.page == HowToPlay.moveLinePage) p.last], [false, true]);
+  });
+
+  test('the key sets\' colours can be given (PARTY): every key card and the move line use them; the controller and touch don\'t', () {
+    const keys = (mossColour, HowToPlay.unusedKeys);
+    for (final page in HowToPlay.pages) {
+      for (final card in page.where((c) => c.buttons.isNotEmpty)) {
+        expect(HowToPlay.buttonLabels(card.buttons, pad: false, keys: keys).map((g) => g.$2), [mossColour, HowToPlay.unusedKeys], reason: card.name);
+        expect(HowToPlay.buttonLabels(card.buttons, pad: true, keys: keys).map((g) => g.$2), [FighterGame.white], reason: card.name);
+      }
+    }
+    expect(HowToPlay.moveLine(pad: false, keys: keys).skip(1).map((g) => g.$2), [mossColour, HowToPlay.unusedKeys]);
+  });
+
+  test('the PlayStation face buttons are round symbol chips, as wide as a chip is tall; L1, R1, Options stay text', () {
     for (final b in ['Cross', 'Circle', 'Square', 'Triangle']) {
       expect(KeyChips.isFace(KeyPart(b)), isTrue);
       expect(KeyChips.width([([KeyPart(b)], FighterGame.white)], 16), KeyChips.chipHeight(16));
     }
-    for (final b in ['L1', 'R1', 'Options', 'Share', 'Down']) {
+    for (final b in ['L1', 'R1', 'Options', 'Down']) {
       expect(KeyChips.isFace(KeyPart(b)), isFalse);
     }
     expect(KeyChips.isFace(const KeyPart.text('Cross')), isFalse); // (plain words stay words)
     expect(Move.dash.padButtons, ['Circle', 'L1']);
   });
 
-  test('the chips name the buttons the way the pad does: Xbox A B X Y / RB LB Menu View, Nintendo B A Y X / R L + -', () {
-    expect([for (final b in ['Cross', 'Circle', 'Square', 'Triangle', 'R1', 'L1', 'Options', 'Share', 'Down', 'stick']) KeyChips.label(b, PadStyle.xbox)],
-        ['A', 'B', 'X', 'Y', 'RB', 'LB', 'Menu', 'View', 'Down', 'stick']);
-    expect([for (final b in ['Cross', 'Circle', 'Square', 'Triangle', 'R1', 'L1', 'Options', 'Share']) KeyChips.label(b, PadStyle.nintendo)],
-        ['B', 'A', 'Y', 'X', 'R', 'L', '+', '-']);
+  test('the chips name the buttons the way the pad does: Xbox A B X Y / RB LB Menu, Nintendo B A Y X / R L +', () {
+    expect([for (final b in ['Cross', 'Circle', 'Square', 'Triangle', 'R1', 'L1', 'Options', 'Down', 'stick']) KeyChips.label(b, PadStyle.xbox)],
+        ['A', 'B', 'X', 'Y', 'RB', 'LB', 'Menu', 'Down', 'stick']);
+    expect([for (final b in ['Cross', 'Circle', 'Square', 'Triangle', 'R1', 'L1', 'Options']) KeyChips.label(b, PadStyle.nintendo)],
+        ['B', 'A', 'Y', 'X', 'R', 'L', '+']);
     expect(KeyChips.label('Cross', PadStyle.playStation), 'Cross'); // (drawn as the symbol)
     expect(KeyChips.label('Options', PadStyle.playStation), 'OPTIONS'); // (the word printed on the DS4)
     // The Xbox Menu chip has room for its drawn ☰ before the word.
     final menuRoom = UiText.paint(16, FighterGame.white).getLineMetrics('Menu').width + 2 * KeyChips.padX;
     expect(KeyChips.width([([const KeyPart('Menu')], FighterGame.white)], 16), greaterThan(menuRoom + 10));
     expect(KeyChips.xboxColours.keys, ['A', 'B', 'X', 'Y']);
-  });
-
-  test("the Tab / Share box's controller column fits inside the box (the widest row: Circle + L1)", () {
-    // The box is controlsBoxPadWidth (760) wide around the middle; the column starts 465 - 275 = 190 right of the middle.
-    for (final style in PadStyle.values) {
-      KeyChips.style = style;
-      final widest = Move.values.map((m) => KeyChips.width([(KeyChips.chips(m.padButtons), FighterGame.white)], 22)).reduce((a, b) => a > b ? a : b);
-      expect(190 + widest, lessThan(760 / 2 - 16), reason: '$style');
-    }
-    KeyChips.style = PadStyle.playStation;
   });
 
   group('in the game', () {
@@ -371,6 +418,97 @@ void main() {
       plugged.clear();
       game.update(dt);
       expect(game.howToShowsPad, isFalse);
+    });
+
+    testWithGame<FighterGame>('it shows what was used last: a key shows the keys, a controller\'s button or stick its buttons; stick drift, the mouse change nothing', newGame, (game) async {
+      await game.ready();
+      openHowToPlay(game);
+      final none = List<bool>.filled(18, false);
+      plugged.add(PadSnapshot(index: 0, buttons: none, id: 'Xbox Wireless Controller'));
+      game.update(dt);
+      expect(game.howToShowsPad, isTrue); // (nothing used yet: a controller is connected)
+      game.onKeyEvent(keyDown(LogicalKeyboardKey.keyQ), {LogicalKeyboardKey.keyQ}); // a key...
+      game.onKeyEvent(keyUp(LogicalKeyboardKey.keyQ), {});
+      game.update(dt);
+      expect(game.howToShowsPad, isFalse); // ...the keys, the controller still connected
+      for (final drift in [0.1, -0.2, 0.3, -0.45, 0.2]) {
+        plugged[0] = PadSnapshot(index: 0, buttons: none, axes: [drift, -drift / 2], id: plugged[0].id); // a resting stick drifting
+        run(game, 0.2);
+        expect(game.howToShowsPad, isFalse, reason: 'drift $drift');
+      }
+      plugged[0] = PadSnapshot(index: 0, buttons: none, axes: [0.9, 0], id: plugged[0].id); // the stick pushed
+      game.update(dt);
+      expect(game.howToShowsPad, isTrue);
+      plugged[0] = PadSnapshot(index: 0, buttons: none, id: plugged[0].id);
+      game.onKeyEvent(keyDown(LogicalKeyboardKey.keyQ), {LogicalKeyboardKey.keyQ});
+      game.update(dt);
+      expect(game.howToShowsPad, isFalse);
+      game.update(dt);
+      plugged[0] = PadSnapshot(index: 0, buttons: [...none]..[PadButton.square] = true, id: plugged[0].id); // a button
+      game.update(dt);
+      expect(game.howToShowsPad, isTrue);
+      expect(KeyChips.style, PadStyle.xbox); // (in this controller's own names)
+      // The mouse: no change, either way.
+      void click() {
+        game.pointerEvent(const PointerDownEvent(pointer: 7, position: Offset(640, 30), kind: PointerDeviceKind.mouse));
+        game.pointerEvent(const PointerUpEvent(pointer: 7, position: Offset(640, 30), kind: PointerDeviceKind.mouse));
+        game.update(dt);
+      }
+      click();
+      expect((game.lastInput, game.howToShowsPad), (InputKind.mouse, true));
+      game.onKeyEvent(keyDown(LogicalKeyboardKey.keyQ), {LogicalKeyboardKey.keyQ});
+      click();
+      expect((game.lastInput, game.howToShowsPad), (InputKind.mouse, false));
+      // The controller unplugged after it was used last: the keys.
+      plugged[0] = PadSnapshot(index: 0, buttons: none, id: plugged[0].id); // (let go of Square first)
+      game.update(dt);
+      plugged[0] = PadSnapshot(index: 0, buttons: [...none]..[PadButton.square] = true, id: plugged[0].id);
+      game.update(dt);
+      expect(game.howToShowsPad, isTrue);
+      plugged.clear();
+      game.update(dt);
+      expect(game.howToShowsPad, isFalse);
+    });
+
+    testWithGame<FighterGame>('over a paused PARTY match each key set is in its fighter\'s colour, an unused one grey; elsewhere blue and orange', newGame, (game) async {
+      await game.ready();
+      expect(game.howToKeyColours, HowToPlay.playerColours); // (the title)
+      openHowToPlay(game);
+      expect(game.howToKeyColours, HowToPlay.playerColours); // (from the main menu)
+      void pauseHowTo() {
+        game.update(dt);
+        game.flow.handleKey(FlowKey.back);
+        game.flow.pauseChoice = PauseItem.howToPlay;
+        game.flow.handleKey(FlowKey.choose);
+        expect((game.flow.screen, game.flow.howToOverMatch), (Screen.howToPlay, true));
+      }
+      void party(List<InputSource?> slots) {
+        game.match.labGoToTitle();
+        game.flow.labShow(Screen.mainMenu);
+        game.flow.party.reset();
+        for (final (i, s) in slots.indexed) {
+          game.flow.party.slots[i].source = s;
+        }
+        game.match.startParty([for (final (i, s) in slots.indexed) if (s != null) game.match.all[i]]);
+        game.flow.labFollowMatch();
+        pauseHowTo();
+        expect(game.match.mode, GameMode.party);
+      }
+      // The arrows in slot 1 (Prism, blue), the letter keys in slot 3 (Moss, green), a controller in slot 2.
+      party([const InputSource.keysB(), const InputSource.pad(0), const InputSource.keysA()]);
+      expect(game.howToKeyColours, (mossColour, prismColour));
+      // A controller in slot 1, the arrows in slot 4 (Violet); nobody on the letter keys: grey.
+      party([const InputSource.pad(0), null, null, const InputSource.keysB()]);
+      expect(game.howToKeyColours, (HowToPlay.unusedKeys, violetColour));
+      expect(HowToPlay.unusedKeys, isNot(isIn([for (final r in roster) r.colour])));
+      // 1 PLAYER and 2 PLAYERS over the pause: as before.
+      for (final mode in [GameMode.survival, GameMode.twoPlayer]) {
+        game.match.labGoToTitle();
+        game.match.labStartMatch(mode);
+        game.flow.labFollowMatch();
+        pauseHowTo();
+        expect(game.howToKeyColours, HowToPlay.playerColours, reason: mode.name);
+      }
     });
 
     testWithGame<FighterGame>('every screen\'s controller chips follow the pad that pressed last (Xbox, then the DualShock 4)', newGame, (game) async {

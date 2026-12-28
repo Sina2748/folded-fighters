@@ -65,10 +65,19 @@ abstract final class MenuLayout {
   static const double settingsBarsX = 744, settingsValueX = 904;
   static const Offset settingsHelp = Offset(640, 592);
 
-  // Pause: the card and its four strips (three when the staff panel hides SETTINGS: the card ends as far under them).
-  static const Rect pauseCard = Rect.fromLTWH(400, 110, 480, 500);
-  static Rect pauseCardFor(int strips) => strips == 4 ? pauseCard : Rect.fromLTWH(400, 110, 480, 500 - (4 - strips) * 88.0);
-  static Rect pauseStrip(int i) => Rect.fromLTWH(451, 218 + i * 88.0, 378, 72);
+  // Pause: the card and its strips, 88 apart (five; fewer when the staff panel hides SETTINGS or HOW TO PLAY: the card
+  // ends as far under them). Up to four, the card starts at y 110; five would run off the bottom, so the card is
+  // centred instead (its title and strips move up with it).
+  static const Rect pauseCard = Rect.fromLTWH(400, 110, 480, 500); // (four strips)
+  static const double pauseStripGap = 88;
+  static Rect pauseCardFor(int strips) {
+    final h = pauseCard.height + (strips - 4) * pauseStripGap;
+    return Rect.fromLTWH(pauseCard.left, min(pauseCard.top, (720 - h) / 2), pauseCard.width, h);
+  }
+
+  /// The pause box's title ("PAUSED") and its strip [i] of [strips].
+  static Offset pauseTitle(int strips) => Offset(640, pauseCardFor(strips).top + 56);
+  static Rect pauseStrip(int i, int strips) => Rect.fromLTWH(451, pauseCardFor(strips).top + 108 + i * pauseStripGap, 378, 72);
 
   // Results: two strips side by side at the bottom.
   static Rect resultsStrip(int i) => Rect.fromLTWH(300 + i * 370.0, 604, 310, 74);

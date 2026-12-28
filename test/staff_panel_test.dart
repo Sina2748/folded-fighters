@@ -771,9 +771,9 @@ void main() {
     });
   });
 
-  group('SETTINGS hidden: the pause box too', () {
-    /// Hide SETTINGS in the STAFF panel (with the mouse), back on the main menu.
-    void hideSettings(FighterGame g) {
+  group('SETTINGS or HOW TO PLAY hidden: the pause box too', () {
+    /// Hide [item] (SETTINGS unless said) in the STAFF panel (with the mouse), back on the main menu.
+    void hideSettings(FighterGame g, [MenuItem item = MenuItem.settings]) {
       if (g.flow.screen == Screen.title) {
         toMenu(g);
       } else {
@@ -781,7 +781,7 @@ void main() {
         run(g, ScreenFlow.keyGuardTime + dt);
       }
       toStaff(g);
-      tick(g, MenuItem.settings);
+      tick(g, item);
       leaveStaff(g);
     }
 
@@ -797,23 +797,23 @@ void main() {
       draw(g);
     }
 
-    const three = [PauseItem.resume, PauseItem.restart, PauseItem.mainMenu];
+    const four = [PauseItem.resume, PauseItem.restart, PauseItem.howToPlay, PauseItem.mainMenu];
 
-    testWithGame<FighterGame>('three lines closing the gap in a shorter card, in 1 PLAYER, 2 PLAYERS and PARTY; no button where SETTINGS was',
+    testWithGame<FighterGame>('four lines closing the gap in a shorter card, in 1 PLAYER, 2 PLAYERS and PARTY; no button where the fifth was',
         newGame, (g) async {
       await g.ready();
       hideSettings(g);
       for (final mode in [GameMode.survival, GameMode.twoPlayer, GameMode.party]) {
         pauseIn(g, mode);
-        expect(g.flow.pauseItems, three, reason: '$mode');
-        expect(hitIds(g), three, reason: '$mode');
+        expect(g.flow.pauseItems, four, reason: '$mode');
+        expect(hitIds(g), four, reason: '$mode');
         for (final (i, h) in g.menuHits.indexed) {
-          expect(h.rect, MenuLayout.touch(MenuLayout.pauseStrip(i), right: 10), reason: '$mode ${h.id} in strip $i');
+          expect(h.rect, MenuLayout.touch(MenuLayout.pauseStrip(i, 4), right: 10), reason: '$mode ${h.id} in strip $i');
         }
-        final card = MenuLayout.pauseCardFor(3), full = MenuLayout.pauseCard;
-        expect(card.bottom - MenuLayout.pauseStrip(2).bottom, full.bottom - MenuLayout.pauseStrip(3).bottom, reason: 'the same room under the last');
-        expect(card.top, full.top);
-        click(g, MenuLayout.pauseStrip(3).center); // where SETTINGS' old fourth strip was: nothing
+        final card = MenuLayout.pauseCardFor(4), full = MenuLayout.pauseCardFor(5);
+        expect(card.bottom - MenuLayout.pauseStrip(3, 4).bottom, full.bottom - MenuLayout.pauseStrip(4, 5).bottom, reason: 'the same room under the last');
+        expect(card, MenuLayout.pauseCard); // (four lines: the card where it always was)
+        click(g, MenuLayout.pauseStrip(4, 5).center); // where the fifth strip is with all five: nothing
         expect(g.flow.screen, Screen.paused, reason: '$mode');
       }
     });
@@ -823,11 +823,11 @@ void main() {
       hideSettings(g);
       pauseIn(g, GameMode.twoPlayer);
       final seen = <PauseItem>[];
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 4; i++) {
         g.flow.handleKey(FlowKey.down);
         seen.add(g.flow.pauseChoice);
       }
-      expect(seen, [PauseItem.restart, PauseItem.mainMenu, PauseItem.resume]);
+      expect(seen, [PauseItem.restart, PauseItem.howToPlay, PauseItem.mainMenu, PauseItem.resume]);
       g.flow.handleKey(FlowKey.up);
       expect(g.flow.pauseChoice, PauseItem.mainMenu);
       expect(g.flow.pointAt(PauseItem.settings), isFalse);
@@ -835,14 +835,14 @@ void main() {
       g.flow.openSettings(from: Screen.paused);
       expect(g.flow.screen, Screen.paused, reason: 'no way into SETTINGS');
 
-      hover(g, MenuLayout.pauseStrip(1).center + const Offset(0, -5));
-      hover(g, MenuLayout.pauseStrip(1).center);
+      hover(g, MenuLayout.pauseStrip(1, 4).center + const Offset(0, -5));
+      hover(g, MenuLayout.pauseStrip(1, 4).center);
       expect(g.flow.pauseChoice, PauseItem.restart);
-      click(g, MenuLayout.pauseStrip(2).center); // the mouse: the third line is QUIT TO MENU now
+      click(g, MenuLayout.pauseStrip(3, 4).center); // the mouse: the fourth line is QUIT TO MENU now
       expect(g.flow.screen, Screen.mainMenu);
 
       pauseIn(g, GameMode.survival); // a finger, as on a phone
-      click(g, MenuLayout.pauseStrip(2).center, touch: true);
+      click(g, MenuLayout.pauseStrip(3, 4).center, touch: true);
       expect(g.flow.screen, Screen.mainMenu);
     });
 
@@ -851,30 +851,29 @@ void main() {
       hideSettings(g);
       pauseIn(g, GameMode.twoPlayer);
       final seen = <PauseItem>[];
-      for (var i = 0; i < 3; i++) {
+      for (var i = 0; i < 4; i++) {
         padTap(g, 13);
         run(g, 0.3);
         seen.add(g.flow.pauseChoice);
       }
-      expect(seen, [PauseItem.restart, PauseItem.mainMenu, PauseItem.resume]);
+      expect(seen, [PauseItem.restart, PauseItem.howToPlay, PauseItem.mainMenu, PauseItem.resume]);
     });
 
-    testWithGame<FighterGame>('shown: the pause box exactly as before; BACK TO NORMAL SETTINGS brings the line back', newGame, (g) async {
+    testWithGame<FighterGame>('shown: all five lines; BACK TO NORMAL SETTINGS brings the line back', newGame, (g) async {
       await g.ready();
       pauseIn(g, GameMode.twoPlayer);
       expect(hitIds(g), PauseItem.values);
       for (final (i, h) in g.menuHits.indexed) {
-        expect(h.rect, MenuLayout.touch(MenuLayout.pauseStrip(i), right: 10));
+        expect(h.rect, MenuLayout.touch(MenuLayout.pauseStrip(i, 5), right: 10));
       }
-      expect(MenuLayout.pauseCardFor(4), MenuLayout.pauseCard);
-      for (var i = 0; i < 4; i++) {
+      for (var i = 0; i < 5; i++) {
         g.flow.handleKey(FlowKey.down);
       }
-      expect(g.flow.pauseChoice, PauseItem.resume, reason: 'four lines round');
+      expect(g.flow.pauseChoice, PauseItem.resume, reason: 'five lines round');
 
       hideSettings(g);
       pauseIn(g, GameMode.twoPlayer);
-      expect(hitIds(g), three);
+      expect(hitIds(g), four);
       g.flow.labShow(Screen.mainMenu);
       run(g, 0.5);
       toStaff(g);
@@ -882,7 +881,7 @@ void main() {
       leaveStaff(g);
       pauseIn(g, GameMode.twoPlayer);
       expect(hitIds(g), PauseItem.values);
-      click(g, MenuLayout.pauseStrip(2).center);
+      click(g, MenuLayout.pauseStrip(2, 5).center);
       expect((g.flow.screen, g.flow.settingsOverMatch), (Screen.settings, true));
     });
 
@@ -899,6 +898,50 @@ void main() {
       run(g, 2);
       expect({for (final item in SettingItem.values) item: g.flow.settings.valueOf(item)}, set);
       expect(g.menuCalm, isTrue, reason: 'SCREEN SHAKE OFF still calms the menus');
+    });
+
+    testWithGame<FighterGame>('HOW TO PLAY hidden: four lines in the shorter card; keys, mouse, a finger and a controller skip it; it never opens', newPadGame, (g) async {
+      await g.ready();
+      hideSettings(g, MenuItem.howToPlay);
+      const shown = [PauseItem.resume, PauseItem.restart, PauseItem.settings, PauseItem.mainMenu];
+      pauseIn(g, GameMode.twoPlayer);
+      expect(hitIds(g), shown);
+      for (final (i, h) in g.menuHits.indexed) {
+        expect(h.rect, MenuLayout.touch(MenuLayout.pauseStrip(i, 4), right: 10));
+      }
+      final seen = <PauseItem>[];
+      for (var i = 0; i < 4; i++) {
+        g.flow.handleKey(FlowKey.down);
+        seen.add(g.flow.pauseChoice);
+      }
+      expect(seen, [PauseItem.restart, PauseItem.settings, PauseItem.mainMenu, PauseItem.resume]);
+      seen.clear();
+      for (var i = 0; i < 4; i++) {
+        padTap(g, 13); // (D-pad down)
+        run(g, 0.3);
+        seen.add(g.flow.pauseChoice);
+      }
+      expect(seen, [PauseItem.restart, PauseItem.settings, PauseItem.mainMenu, PauseItem.resume]);
+      expect(g.flow.pointAt(PauseItem.howToPlay), isFalse);
+      g.flow.openHowTo(from: Screen.paused);
+      expect(g.flow.screen, Screen.paused, reason: 'no way into HOW TO PLAY');
+      click(g, MenuLayout.pauseStrip(3, 4).center); // the mouse: the fourth line is QUIT TO MENU
+      expect(g.flow.screen, Screen.mainMenu);
+      pauseIn(g, GameMode.survival);
+      click(g, MenuLayout.pauseStrip(3, 4).center, touch: true); // a finger
+      expect(g.flow.screen, Screen.mainMenu);
+    });
+
+    testWithGame<FighterGame>('SETTINGS and HOW TO PLAY both hidden: three lines, the card as short as before', newGame, (g) async {
+      await g.ready();
+      hideSettings(g);
+      hideSettings(g, MenuItem.howToPlay);
+      pauseIn(g, GameMode.twoPlayer);
+      expect(hitIds(g), [PauseItem.resume, PauseItem.restart, PauseItem.mainMenu]);
+      for (final (i, h) in g.menuHits.indexed) {
+        expect(h.rect, MenuLayout.touch(MenuLayout.pauseStrip(i, 3), right: 10));
+      }
+      expect(MenuLayout.pauseCardFor(3), const Rect.fromLTWH(400, 110, 480, 412)); // (as in 0.30.0 with SETTINGS hidden)
     });
   });
 }

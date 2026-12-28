@@ -78,7 +78,7 @@ class Music {
 
   // --- Tuning numbers ---
   static const double fadeTime = 0.8; // the crossfade between the menu and fight music (and any fade in or out)
-  static const double dimFactor = 0.3; // paused, "Still there?" or the controls box: the fight music this loud
+  static const double dimFactor = 0.3; // paused, "Still there?" or HOW TO PLAY over the pause: the fight music this loud
   static const double dimTime = 0.3; // ...reached over this long, and back
   static const double duckFactor = 0.4; // while a win, round won, run over or record sound plays
   static const double duckBackTime = 0.3; // ...then back up over this long
@@ -342,7 +342,7 @@ class Music {
   /// Every frame: [want] is the track the screen wants (null: none, the other fades out over [fadeTime]); with the
   /// fight music, [song] is the arena's theme (its song plays instead once loaded, the fight music until then) and
   /// [next] the next arena's theme, if known (its song is loaded meanwhile). [dim]: the pause / "Still there?" /
-  /// controls box.
+  /// HOW TO PLAY over the pause.
   void update(double dt, {MusicTrack? want, String? song, String? next, bool dim = false}) {
     _frame++;
     String? wantFile = want == null ? null : found[want];

@@ -30,6 +30,9 @@ import 'ui_text.dart';
 // The demos are cosmetic only: they live here, outside the match and the world, play no sounds and touch
 // nothing else; flipping the page or leaving the screen throws them away.
 
+/// The two key sets' chip colours: the A D W F G H set's, then the arrows' (see HowToPlay.buttonLabels).
+typedef KeyColours = (Color, Color);
+
 /// The sizes of a card's text (see HowToPlay.cardText and HowToPlay.phoneText).
 typedef CardText = ({double name, double button, double line, double lineGap, double buttonRow, double nameY, double nameStep, double besideGap});
 
@@ -51,7 +54,7 @@ class HowToCard {
 class HowToPlay {
   static const pageNames = ['MOVES', 'MOVES', 'ITEMS', 'ITEMS', 'ARENA', 'ARENA', 'STATIONS', 'STATIONS'];
   static const int maxCards = 4; // never more cards on a page (Task 8.9: more demos at once stuttered in the browser)
-  static const int movesHintPage = 1, hintLinePage = 5, partyLinePage = 4; // the pages with the pause / controls line, the rules line, and 4 PLAYERS' line
+  static const int moveLinePage = 0, movesHintPage = 1, hintLinePage = 5, partyLinePage = 4; // the pages with the move line, the pause line, the rules line, and 4 PLAYERS' line
 
   // --- Layout (the 1280 x 720 screen) ---
   static const double titleY = 44; // "HOW TO PLAY"...
@@ -263,7 +266,9 @@ class HowToPlay {
   /// The chips for [moves]: each player's keys, or the controller's buttons when [pad] (one is connected).
   /// Two moves together ("In the air too": jump + attack) show just the first key of each: W + F, Up + ,.
   /// [touch] (the last input was a finger): the phone's touch controls instead ("Stick", "Attack"...).
-  static List<KeyGroup> buttonLabels(List<Move> moves, {required bool pad, bool touch = false}) {
+  /// [keys]: the two key sets' colours (A D W..., then the arrows'): Prism's blue and Ember's orange unless given
+  /// (over a paused PARTY match: the colour of the fighter each set plays, see FighterGame.howToKeyColours).
+  static List<KeyGroup> buttonLabels(List<Move> moves, {required bool pad, bool touch = false, KeyColours keys = playerColours}) {
     List<KeyPart> parts(List<String> Function(Move) keys) => [
           for (var i = 0; i < moves.length; i++) ...[
             if (i > 0) const KeyPart.text('+'),
@@ -272,14 +277,31 @@ class HowToPlay {
         ];
     if (touch) return [(parts((m) => [if (m.touch.isNotEmpty) m.touch else m.label]), FighterGame.white)];
     return pad
-        ? [(parts((m) => [m.pad]), FighterGame.white)]
-        : [(parts((m) => m.p1), FighterGame.blue), (parts((m) => m.p2), FighterGame.orange)];
+        ? [(parts((m) => m.padButtons), FighterGame.white)] // (Dash: Circle and L1, in this controller's names)
+        : [(parts((m) => m.p1), keys.$1), (parts((m) => m.p2), keys.$2)];
   }
 
-  /// The line under the moves grid: pause and controls, with their key or button chips.
+  /// The two key sets' usual colours: player 1's (Prism's blue) and player 2's (Ember's orange).
+  static const KeyColours playerColours = (FighterGame.blue, FighterGame.orange);
+
+  /// A key set nobody plays with (over a paused PARTY match).
+  static const Color unusedKeys = FighterGame.grey;
+
+  /// The line under the first moves page: how to walk. Each set's left / right keys (A D, the arrows), or the stick and
+  /// the D-pad (both move), or the phone's stick.
+  static List<KeyGroup> moveLine({required bool pad, bool touch = false, KeyColours keys = playerColours}) => [
+        if (touch) ([const KeyPart.text('Move'), KeyPart(Move.move.touch)], FighterGame.grey),
+        if (!touch && pad) ([const KeyPart.text('Move'), ...KeyChips.chips(['stick', 'D-pad'])], FighterGame.grey),
+        if (!touch && !pad) ...[
+          ([const KeyPart.text('Move')], FighterGame.grey),
+          (KeyChips.chips(Move.move.p1), keys.$1),
+          (KeyChips.chips(Move.move.p2), keys.$2),
+        ],
+      ];
+
+  /// The line under the moves grid: pause, with its key or button chip (drawn centred).
   static List<KeyGroup> movesHint({required bool pad, bool touch = false}) => [
-        for (final m in [Move.pause, if (!touch) Move.controls])
-          ([KeyPart.text(m.label), KeyPart(touch ? m.touch : (pad ? m.pad : m.p1.first))], FighterGame.grey),
+        ([const KeyPart.text('Pause'), KeyPart(touch ? Move.pause.touch : (pad ? Move.pause.pad : Move.pause.p1.first))], FighterGame.grey),
       ];
 
   /// [page]'s name and number at the top ("MOVES  1/8"; on a phone, "MOVES  1/14").
@@ -287,7 +309,8 @@ class HowToPlay {
       '${pageNames[touch ? phonePages[page].page : page]}  ${page + 1}/${pageCount(touch: touch)}';
 
   /// [touch]: with touch only, the phone's pages ([phonePages]: two bigger cards each).
-  void render(Canvas canvas, int page, {required bool pad, bool touch = false}) {
+  /// [keys]: the key sets' colours (see [buttonLabels]).
+  void render(Canvas canvas, int page, {required bool pad, bool touch = false, KeyColours keys = playerColours}) {
     const cx = FighterGame.arenaWidth / 2;
     _text(canvas, 'HOW TO PLAY', cx, titleY, titleSize, FighterGame.white);
     _text(canvas, pageTitle(page, touch: touch), cx, pageTitleY, 26, FighterGame.grey);
@@ -307,7 +330,7 @@ class HowToPlay {
       var y = demo.bottom + st.nameY;
       if (beside) {
         // The name and its buttons on one row, centred together.
-        final labels = buttonLabels(card.buttons, pad: pad, touch: touch);
+        final labels = buttonLabels(card.buttons, pad: pad, touch: touch, keys: keys);
         final nameW = UiText.paint(st.name, FighterGame.white, title: true).getLineMetrics(card.name).width;
         final left = r.center.dx - nameRowWidth(card, pad: pad, touch: touch, text: st) / 2;
         _text(canvas, card.name, left + nameW / 2, y, st.name, FighterGame.white, bold: true);
@@ -318,7 +341,7 @@ class HowToPlay {
       y += st.nameStep;
       if (withButtons && !beside) {
         y += 3;
-        KeyChips.draw(canvas, buttonLabels(card.buttons, pad: pad, touch: touch), r.center.dx, y, st.button);
+        KeyChips.draw(canvas, buttonLabels(card.buttons, pad: pad, touch: touch, keys: keys), r.center.dx, y, st.button);
         y += st.buttonRow - 3;
       }
       for (final line in lines) {
@@ -328,6 +351,7 @@ class HowToPlay {
     }
     // The page's own line (on a phone, under the last of its parts).
     final from = touch ? phonePages[page].page : page, lineHere = !touch || phonePages[page].last;
+    if (lineHere && from == moveLinePage) KeyChips.draw(canvas, moveLine(pad: pad, touch: touch, keys: keys), cx, bottomLineY, 17);
     if (lineHere && from == movesHintPage) KeyChips.draw(canvas, movesHint(pad: pad, touch: touch), cx, bottomLineY, 17);
     if (lineHere && from == hintLinePage) _text(canvas, hintLine, cx, bottomLineY, 18, FighterGame.grey);
     if (lineHere && from == partyLinePage) _text(canvas, partyLine, cx, bottomLineY, 18, FighterGame.grey);

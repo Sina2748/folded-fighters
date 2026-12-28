@@ -250,3 +250,13 @@ Task 6.1 (wall and floor materials, tree, spike wall; arena builder step B part 
   at the new addresses with none of their files missing (version 0.30.0 on both). The old address now shows "not
   found", as there is no forwarding repository. The game's code name (reflex_fighters) and saved data (rf_...) keep
   the old name, so high scores and settings stay.
+- No more CONTROLS box, HOW TO PLAY in the pause box: Sina asked to remove the Tab box. The Claude agent first listed
+  what else Tab and the box did, and asked before going on. It removed the box, its screen and Tab's handling (Tab now
+  does nothing anywhere and the browser's focus stays on the game), and Share / View / minus and the touchpad click (only
+  Esc, Options and the phone's pause button pause). It added a HOW TO PLAY line to the pause box (keys, controller,
+  mouse and finger; hidden with STAFF; it idles back to the title), made the pause card fit five lines on a phone, and
+  showed L1 next to Circle on the Dash card. Junie reviewed the change and found four real problems and two old
+  comments: How to Play never showed how to move, the keyboard help vanished when a controller was plugged in, the key
+  colours could point to the wrong fighter in 4 PLAYERS, and the fight music got louder in HOW TO PLAY during a pause.
+  The Claude agent confirmed and fixed them all, with new tests: a "Move" line on the first page, the labels of the
+  last device used, each key set in its fighter's colour (grey if unused), and the music kept quiet.

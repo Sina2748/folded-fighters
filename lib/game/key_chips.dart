@@ -24,7 +24,7 @@ class KeyPart {
 /// Some parts in one colour (a player's keys, or the controller's buttons).
 typedef KeyGroup = (List<KeyPart> parts, Color colour);
 
-/// Keys drawn as short, even chips (Task 8.1 tidy): How to Play's cards and hints, and the Tab / Share box.
+/// Keys drawn as short, even chips (Task 8.1 tidy): How to Play's cards and hints, and the first match's key rows.
 abstract final class KeyChips {
   static const double partGap = 5; // between the parts of one group
   static const double groupGap = 20; // between two groups (P1's keys, then P2's)
@@ -36,8 +36,8 @@ abstract final class KeyChips {
   static PadStyle style = PadStyle.playStation;
 
   /// Same positions, other names: bottom / right / left / top face buttons, then the shoulders and the two small ones.
-  static const _xbox = {'Cross': 'A', 'Circle': 'B', 'Square': 'X', 'Triangle': 'Y', 'R1': 'RB', 'L1': 'LB', 'Options': 'Menu', 'Share': 'View'};
-  static const _nintendo = {'Cross': 'B', 'Circle': 'A', 'Square': 'Y', 'Triangle': 'X', 'R1': 'R', 'L1': 'L', 'Options': '+', 'Share': '-'};
+  static const _xbox = {'Cross': 'A', 'Circle': 'B', 'Square': 'X', 'Triangle': 'Y', 'R1': 'RB', 'L1': 'LB', 'Options': 'Menu'};
+  static const _nintendo = {'Cross': 'B', 'Circle': 'A', 'Square': 'Y', 'Triangle': 'X', 'R1': 'R', 'L1': 'L', 'Options': '+'};
 
   /// What [button] (a PlayStation name) is called on a [padStyle] pad (default: [style]).
   static String label(String button, [PadStyle? padStyle]) => switch (padStyle ?? style) {

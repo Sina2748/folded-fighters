@@ -212,8 +212,8 @@ KeyMap? keysFor(GameMode mode, int player) => switch (mode) {
       GameMode.party => null, // (4 PLAYERS: whichever key set joined a slot drives it, see party.dart)
     };
 
-/// Every move with its keys for each player and its controller button: the one list the Tab / Share
-/// controls box, How to Play's cards and the hints all read, so they can't drift apart.
+/// Every move with its keys for each player and its controller button: the one list How to Play's cards and the
+/// hints all read, so they can't drift apart.
 enum Move {
   move('Move', ['A', 'D'], ['Arrows'], 'stick', 'move', touch: 'Stick'),
   jump('Jump', ['W'], ['Up'], 'Cross', 'jump', touch: 'Jump'),
@@ -222,7 +222,6 @@ enum Move {
   dash('Dash: shove!', ['H'], ['/', '3'], 'Circle', 'dash', padAlso: 'L1', touch: 'Dash'),
   throwAway('Throw item away', ['S'], ['Down'], 'Down', 'throw away', touch: 'Drop'),
   pause('Pause', ['Esc'], ['Esc'], 'Options', 'pause', touch: 'Pause'),
-  controls('Controls', ['Tab'], ['Tab'], 'Share', 'controls', touch: ''),
   getIn('Get in a station', ['S'], ['Down'], 'Down', 'get in', touch: 'Get in');
 
   const Move(this.label, this.p1, this.p2, this.pad, this.short, {this.padAlso, required this.touch});
@@ -239,12 +238,12 @@ enum Move {
   /// The controller button (PlayStation names, in words: the font has no button symbols).
   final String pad;
 
-  /// A second button that does it too, listed only in the controls box ("Circle/L1").
+  /// A second button that does it too (Dash: L1 as well as Circle), shown on How to Play's card for the move.
   final String? padAlso;
 
   /// What it does in a word or two ("throw away"), for the controller lines.
   final String short;
 
-  /// Every controller button that does it (the controls box's controller column: Circle and L1).
+  /// Every controller button that does it (How to Play's card for the move: Circle and L1).
   List<String> get padButtons => [pad, ?padAlso];
 }

@@ -4,6 +4,13 @@ Every release to prod gets a version number and a short list of what changed.
 Newest first. See [version.dart](lib/game/version.dart) for how the numbers work.
 
 ## Unreleased (on QA, coming in the next release)
+- The CONTROLS box is gone: Tab, and a controller's Share / View / minus button or touchpad click, now do nothing in a fight (only Esc, a controller's Options and the phone's pause button pause the game). How to Play's moves page shows just "Pause Esc" at the bottom, in the middle.
+- The pause box has a HOW TO PLAY line between SETTINGS and QUIT TO MENU: it opens the How to Play pages over the paused fight, and BACK or Esc goes back to the pause box. It works with the keys, a controller, the mouse and a finger, hides when the STAFF panel hides HOW TO PLAY, and left alone it goes back to the title like the pause box.
+- How to Play's Dash card shows both controller buttons that dash: Circle and L1 (B and LB on Xbox, A and L on Nintendo).
+- How to Play's first page shows how to move: "Move A D Arrows" at the bottom (the stick and the D-pad with a controller, the phone's stick on a phone).
+- How to Play shows the keys or the controller's buttons for whatever was pressed last, so the keyboard help no longer disappears just because a controller is plugged in.
+- Opened from a paused 4 PLAYERS match, How to Play colours each key set like the fighter using it (grey if nobody is).
+- With How to Play open over a paused fight, the fight music stays at the quiet pause level until the fight goes on.
 
 ## 0.30.0 (28 Dec 2026)
 - The game uses less memory in the browser over long sessions: the soft shadows of the fighters and the items are drawn in a lighter way that looks the same.

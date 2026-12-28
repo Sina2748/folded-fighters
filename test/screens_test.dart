@@ -142,9 +142,9 @@ void main() {
   });
 
   group('title and menus', () {
-    test('on the title any key opens the main menu (but Tab, and the keys the game leaves out); 1 PLAYER is highlighted first', () {
+    test('on the title any key opens the main menu (but the keys the game leaves out); 1 PLAYER is highlighted first', () {
       final flow = setup();
-      press(flow, [FlowKey.controls, FlowKey.other]); // (Tab; and M or a modifier key alone: the game sends those as other)
+      press(flow, [FlowKey.other]); // (Tab, M or a modifier key alone: the game sends those as other)
       expect(flow.screen, Screen.title);
       for (final key in [FlowKey.up, FlowKey.back, FlowKey.choose]) {
         final f = setup();
@@ -536,57 +536,133 @@ void main() {
     });
   });
 
-  group('Tab: the controls', () {
-    test('Tab is the controls key', () {
-      expect(ScreenFlow.keyFor(LogicalKeyboardKey.tab), FlowKey.controls);
+  group('Tab does nothing', () {
+    test('Tab is no screen key: just another key', () {
+      expect(ScreenFlow.keyFor(LogicalKeyboardKey.tab), FlowKey.other);
     });
 
-    test('in a match, Tab shows the controls over the frozen fight; Tab, Esc or Enter go back to it', () {
-      for (final close in [FlowKey.controls, FlowKey.back, FlowKey.choose]) {
-        final flow = fighting(GameMode.twoPlayer);
-        final timeLeft = flow.match.roundTimeLeft;
-        expect(flow.handleKey(FlowKey.controls), isTrue); // (never reaches the fighters)
-        expect((flow.screen, flow.frozen), (Screen.controls, true));
-        run(flow, 2);
-        expect(flow.match.roundTimeLeft, timeLeft); // nothing moves
-        expect(flow.fightersListen, isFalse);
-        press(flow, [close]);
-        expect((flow.screen, flow.match.phase), (Screen.playing, MatchPhase.fighting));
-      }
+    test('in a fight, Tab is not for the screens: no box, no pause, the fight goes on', () {
+      final flow = fighting(GameMode.twoPlayer);
+      final timeLeft = flow.match.roundTimeLeft;
+      expect(flow.handleKey(ScreenFlow.keyFor(LogicalKeyboardKey.tab)), isFalse); // (it goes on to the fighters, who have no Tab key)
+      expect((flow.screen, flow.frozen, flow.fightersListen), (Screen.playing, false, true));
+      run(flow, 1);
+      expect(flow.match.roundTimeLeft, lessThan(timeLeft));
     });
 
-    test('other keys do nothing while the controls show; Tab does nothing on the menus', () {
-      final flow = fighting(GameMode.survival);
-      press(flow, [FlowKey.controls, FlowKey.up, FlowKey.other]);
-      expect(flow.screen, Screen.controls);
+    test('on the menus and in the pause box, Tab moves nothing', () {
       final menu = setup();
-      press(menu, [FlowKey.choose, FlowKey.controls]);
+      press(menu, [FlowKey.choose, FlowKey.other]);
       expect((menu.screen, menu.menuChoice), (Screen.mainMenu, MenuItem.survival));
+      final paused = fighting(GameMode.survival);
+      press(paused, [FlowKey.back, FlowKey.other]);
+      expect((paused.screen, paused.pauseChoice), (Screen.paused, PauseItem.resume));
     });
   });
 
-  group('the pause and controls boxes time out (booth)', () {
-    test('pause or the Tab box left alone for 60 s: back to the title, the demo playing, the arena clean', () {
-      for (final open in [FlowKey.back, FlowKey.controls]) {
+  group('HOW TO PLAY in the pause box', () {
+    /// A paused match with HOW TO PLAY open over it (chosen with the keys).
+    ScreenFlow howToOverPause() {
+      final flow = fighting(GameMode.twoPlayer);
+      press(flow, [FlowKey.back, FlowKey.down, FlowKey.down, FlowKey.down]);
+      expect(flow.pauseChoice, PauseItem.howToPlay);
+      press(flow, [FlowKey.choose]);
+      return flow;
+    }
+
+    test('the pause box: RESUME, START AGAIN, SETTINGS, HOW TO PLAY, QUIT TO MENU', () {
+      final flow = fighting(GameMode.twoPlayer);
+      press(flow, [FlowKey.back]);
+      expect([for (final i in flow.pauseItems) ScreenFlow.pauseLabels[i]], ['RESUME', 'START AGAIN', 'SETTINGS', 'HOW TO PLAY', 'QUIT TO MENU']);
+    });
+
+    test('it opens the pages on the first one over the frozen match; Esc goes back to the pause box on HOW TO PLAY, and RESUME plays on', () {
+      final flow = howToOverPause();
+      final timeLeft = flow.match.roundTimeLeft;
+      expect((flow.screen, flow.howToOverMatch, flow.overPausedMatch, flow.frozen, flow.onMenus), (Screen.howToPlay, true, true, true, false));
+      expect((flow.howToPage, flow.fightersListen, flow.match.phase), (0, false, MatchPhase.fighting));
+      press(flow, [FlowKey.right, FlowKey.right]);
+      expect(flow.howToPage, 2);
+      run(flow, 3);
+      expect(flow.match.roundTimeLeft, timeLeft); // nothing moves
+      press(flow, [FlowKey.back]);
+      expect((flow.screen, flow.pauseChoice, flow.howToOverMatch), (Screen.paused, PauseItem.howToPlay, false));
+      press(flow, [FlowKey.up, FlowKey.up, FlowKey.up, FlowKey.choose]); // RESUME
+      expect((flow.screen, flow.match.roundTimeLeft), (Screen.playing, timeLeft));
+      run(flow, 1);
+      expect(flow.match.roundTimeLeft, lessThan(timeLeft));
+    });
+
+    test('Enter on the last page goes back to the pause box too (as it goes back to the main menu from there)', () {
+      final flow = howToOverPause();
+      press(flow, [FlowKey.left]); // (round to the last page)
+      expect(flow.howToPage, flow.howToPageCount - 1);
+      press(flow, [FlowKey.choose]);
+      expect((flow.screen, flow.pauseChoice), (Screen.paused, PauseItem.howToPlay));
+    });
+
+    test('from the main menu it still goes back to the main menu', () {
+      final flow = setup();
+      press(flow, [FlowKey.choose]);
+      run(flow, 0.5); // (the menu's short guard)
+      pickMenu(flow, MenuItem.howToPlay);
+      expect((flow.screen, flow.howToOverMatch, flow.onMenus), (Screen.howToPlay, false, true));
+      press(flow, [FlowKey.back]);
+      expect((flow.screen, flow.menuChoice), (Screen.mainMenu, MenuItem.howToPlay));
+    });
+
+    test('hidden on the main menu by the staff panel: not in the pause box either, and it can\'t be opened', () {
+      final flow = fighting(GameMode.twoPlayer);
+      flow.staff.toggle(MenuItem.howToPlay);
+      press(flow, [FlowKey.back]);
+      expect(flow.pauseItems, [PauseItem.resume, PauseItem.restart, PauseItem.settings, PauseItem.mainMenu]);
+      press(flow, [FlowKey.up, FlowKey.up]); // (QUIT TO MENU, then SETTINGS: it is skipped)
+      expect(flow.pauseChoice, PauseItem.settings);
+      expect(flow.pointAt(PauseItem.howToPlay), isFalse);
+      flow.openHowTo(from: Screen.paused);
+      expect(flow.screen, Screen.paused);
+    });
+
+    test('a page hidden long enough over it: back to the title, the match left; a short one: still there', () {
+      final short = howToOverPause();
+      short.pageShownAfter(5);
+      expect((short.screen, short.howToOverMatch), (Screen.howToPlay, true));
+      final long = howToOverPause();
+      long.pageShownAfter(ScreenFlow.menuIdleTime + 1);
+      expect((long.screen, long.match.demo), (Screen.title, true));
+    });
+  });
+
+  group('the pause box and HOW TO PLAY over it time out (booth)', () {
+    /// Pause (Esc), then for [howTo] open HOW TO PLAY over the paused match.
+    void open(ScreenFlow flow, bool howTo) {
+      press(flow, [FlowKey.back]);
+      if (howTo) {
+        press(flow, [FlowKey.down, FlowKey.down, FlowKey.down, FlowKey.choose]);
+      }
+      expect(flow.screen, howTo ? Screen.howToPlay : Screen.paused);
+    }
+
+    test('pause or HOW TO PLAY over it left alone for 60 s: back to the title by itself, the demo playing, the arena clean', () {
+      for (final howTo in [false, true]) {
         final flow = fighting(GameMode.twoPlayer);
-        press(flow, [open]);
-        expect(flow.screen, open == FlowKey.back ? Screen.paused : Screen.controls);
+        open(flow, howTo);
         run(flow, ScreenFlow.menuIdleTime - 0.5);
         expect(flow.screen, isNot(Screen.title));
         run(flow, 0.5 + dt);
-        expect(flow.screen, Screen.title, reason: '$open');
+        expect(flow.screen, Screen.title, reason: 'HOW TO PLAY: $howTo');
         run(flow, dt);
         expect((flow.match.demo, flow.match.p1Wins, flow.match.p2Wins), (true, 0, 0));
       }
     });
 
     test('a key at 59 s starts the 60 s again', () {
-      for (final open in [FlowKey.back, FlowKey.controls]) {
+      for (final howTo in [false, true]) {
         final flow = fighting(GameMode.twoPlayer);
-        press(flow, [open]);
+        open(flow, howTo);
         run(flow, ScreenFlow.menuIdleTime - 1);
-        press(flow, [open == FlowKey.back ? FlowKey.down : FlowKey.up]); // a key that keeps the box open
-        expect(flow.screen, open == FlowKey.back ? Screen.paused : Screen.controls);
+        press(flow, [howTo ? FlowKey.up : FlowKey.down]); // a key that keeps it open
+        expect(flow.screen, howTo ? Screen.howToPlay : Screen.paused);
         run(flow, ScreenFlow.menuIdleTime - 1);
         expect(flow.screen, isNot(Screen.title));
         run(flow, 1 + dt);
@@ -595,13 +671,13 @@ void main() {
     });
 
     test('nothing is recorded: no streak, no best run, no leaderboard entry', () {
-      for (final open in [FlowKey.back, FlowKey.controls]) {
+      for (final howTo in [false, true]) {
         final flow = setup();
         flow.match.labStartMatch(GameMode.survival, opponent: 4); // 3 beaten so far
         flow.syncToMatch();
         run(flow, MatchController.countdownTime + dt);
         expect((flow.screen, flow.match.run.beaten), (Screen.playing, 3));
-        press(flow, [open]);
+        open(flow, howTo);
         run(flow, ScreenFlow.menuIdleTime + dt);
         expect(flow.screen, Screen.title);
         expect((flow.match.run.best, flow.match.streak.bestCount), (0, 0));
