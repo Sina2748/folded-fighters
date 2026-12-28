@@ -2746,9 +2746,6 @@ class _FloorItems extends PositionComponent with FightOnly {
   final FighterGame game;
   double _clock = 0;
 
-  static final Paint _shadow = Paint()
-    ..color = const Color(0x44000000)
-    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
   static final Paint _layer = Paint();
   static final Path _glintPath = Path();
   static final Paint _glint = Paint()
@@ -2791,7 +2788,7 @@ extension on _FloorItems {
   void _drawFoldedItem(Canvas canvas, FloorPickup item, double height, void Function(Canvas) draw) {
     final ground = game.floorY - item.level;
     final bob = 4 * (0.5 + 0.5 * sin(2 * pi * FighterGame.stickBobsPerSecond * _clock));
-    canvas.drawOval(Rect.fromCenter(center: Offset(item.x!, ground - 1), width: item.width * (0.9 - bob * 0.04), height: 7), _FloorItems._shadow);
+    SoftShadow.oval(canvas, Rect.fromCenter(center: Offset(item.x!, ground - 1), width: item.width * (0.9 - bob * 0.04), height: 7), 0x44 / 255);
     canvas.save();
     canvas.translate(item.x!, ground - height / 2 - bob);
     canvas.rotate(FighterGame.stickWobble * 0.5 * sin(2 * pi * 1.2 * _clock));

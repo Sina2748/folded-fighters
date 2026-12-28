@@ -12,6 +12,34 @@ import 'folded/folded_items_art.dart';
 // around the feet, and the game scales items on the floor or in flight the
 // same way, so everything shrinks together (see scale.dart).
 
+/// A soft oval shadow drawn without a blur: one radial gradient made once, stretched over the oval. (A blurred shape
+/// that moves or changes every frame makes the web's drawing engine (CanvasKit) make new textures every frame, and its
+/// lists of ids grow for as long as the page is open: the tab's memory grew all night in the title demo.)
+abstract final class SoftShadow {
+  static const double _soft = 5; // how far the soft edge reaches past the oval (about a blur of 3)
+  static final Paint _paint = Paint()
+    ..shader = Gradient.radial(
+      Offset.zero,
+      1,
+      const [Color(0xFF000000), Color(0xE6000000), Color(0x73000000), Color(0x1A000000), Color(0x00000000)],
+      const [0, 0.45, 0.72, 0.9, 1],
+    );
+  static const Rect _unit = Rect.fromLTRB(-1, -1, 1, 1);
+
+  /// The paint used (the tests: no mask filter).
+  static Paint get paint => _paint;
+
+  /// A soft black oval over [r] at [alpha] (0..1); nothing if [alpha] <= 0 or [r] is empty.
+  static void oval(Canvas canvas, Rect r, double alpha) {
+    if (alpha <= 0 || r.isEmpty) return;
+    canvas.save();
+    canvas.translate(r.center.dx, r.center.dy);
+    canvas.scale(r.width / 2 + _soft, r.height / 2 + _soft);
+    canvas.drawRect(_unit, _paint..color = Color.fromRGBO(0, 0, 0, alpha.clamp(0.0, 1.0)));
+    canvas.restore();
+  }
+}
+
 // --- The rolled-paper stick (on the floor and in the hand) ---
 const Color stickPaper = Color(0xFFF3E9D2); // cream paper
 const Color stickLines = Color(0xFFB3A27F); // darker diagonal folds
@@ -841,7 +869,6 @@ abstract class FighterArt {
 
   // (Made once and reused every frame.)
   static final Paint _sawShred = Paint(), _fuelBack = Paint()..color = const Color(0x993A3328), _fuelFill = Paint()..color = fuelGreen;
-  static final Paint _shadowPaint = Paint()..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
 
   /// The gas can held in the front hand: upright when full, tipped forward
   /// with drips falling from the spout while it pours.
@@ -910,10 +937,8 @@ abstract class FighterArt {
     const peak = Fighter.jumpSpeed * Fighter.jumpSpeed / (2 * Fighter.gravity); // top of a jump
     final h = f.heightAboveGround.clamp(0.0, peak); // on the floor or the ledge below
     final k = 1 - (1 - shadowMinSize) * h / peak; // 1 on the floor, shadowMinSize at the top
-    canvas.drawOval(
-      Rect.fromCenter(center: Offset(0, h / fighterScale), width: shadowWidth * k, height: shadowHeight * k),
-      _shadowPaint..color = const Color(0xFF000000).withValues(alpha: shadowAlpha * k * opacity),
-    );
+    SoftShadow.oval(canvas, Rect.fromCenter(center: Offset(0, h / fighterScale), width: shadowWidth * k, height: shadowHeight * k),
+        shadowAlpha * k * opacity);
   }
 
   ArtColors _colors(Fighter f, {required double alpha}) {

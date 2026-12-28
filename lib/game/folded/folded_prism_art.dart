@@ -332,12 +332,18 @@ class FoldedPrismArt extends FighterArt {
   final Float64List _matrix = Float64List(16);
   final FoldedPose _target = FoldedPose.copy(guardPose); // this frame's target, when it's built from parts
   final Paint _flash = Paint()..color = const Color(0xFFFFFFFF);
+  // The two soft shadows blur a layer the parts are drawn into, not a path (a blurred path that changes every frame
+  // makes the web's drawing engine make new textures every frame: see SoftShadow), as [_drawScraps] does.
   final Paint _shadow = Paint()
     ..color = const Color(0x59000000) // 35% black
-    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
+    ..imageFilter = ImageFilter.blur(sigmaX: 3, sigmaY: 3);
   final Paint _armShadow = Paint()
     ..color = const Color(0x4D000000) // 30% black
-    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2);
+    ..imageFilter = ImageFilter.blur(sigmaX: 2, sigmaY: 2);
+  final Paint _shadowInk = Paint()..color = const Color(0xFF000000); // the parts' outlines in the shadow layer
+
+  /// The paints of the figure's and the front arm's soft shadows, drawn every frame (the tests: none has a mask filter).
+  List<Paint> get shadowPaints => [_shadow, _armShadow, _shadowInk];
   final Paint _ghost = Paint();
   final Paint _smear = Paint();
   final Paint _star = Paint();
@@ -1199,10 +1205,7 @@ class FoldedPrismArt extends FighterArt {
 
     canvas.translate(_lunge, lift); // the lower foot on the floor (and the strike's lunge forward)
     // One soft shadow for the whole fighter, then the parts back to front, the front arm last with its own shadow.
-    canvas.save();
-    canvas.translate(3, 4);
-    canvas.drawPath(_outline, _shadow);
-    canvas.restore();
+    _drawShadowLayer(canvas, const Offset(3, 4), _outline, 9, _shadow, frontArmOnly: false);
     final flat = f.isFlashing ? _flash : null;
     final frame = _itemFrame(j, p), alpha = 1 - defeat;
     if (f.holdsJetpack) _drawJetpack(canvas, f, j, p);
@@ -1216,10 +1219,7 @@ class FoldedPrismArt extends FighterArt {
       if (frame != null && !behind && !locked && identical(pl.part, _grip!.front ? body.fistF : body.fistB)) _drawHeld(canvas, f, frame, alpha);
       if (pl.frontArm && !armShadowDone) {
         armShadowDone = true;
-        canvas.save();
-        canvas.translate(2, 3);
-        canvas.drawPath(_armOutline, _armShadow);
-        canvas.restore();
+        _drawShadowLayer(canvas, const Offset(2, 3), _armOutline, 6, _armShadow, frontArmOnly: true);
       }
       canvas.save();
       canvas.translate(pl.x, pl.y);
@@ -1652,6 +1652,26 @@ class FoldedPrismArt extends FighterArt {
     if (!f.facingRight) canvas.scale(-1, 1);
     canvas.scale(fighterScale);
     _drawDust(canvas, f, f.facingRight ? 1 : -1);
+    canvas.restore();
+  }
+
+  /// A soft shadow of the placed parts (only the front arm's with [frontArmOnly]) moved by [offset]: each part's own
+  /// outline drawn solid into a layer over [outline]'s bounds (grown by [grow] for the blur) that [paint] blurs and fades.
+  void _drawShadowLayer(Canvas canvas, Offset offset, Path outline, double grow, Paint paint, {required bool frontArmOnly}) {
+    canvas.save();
+    canvas.translate(offset.dx, offset.dy);
+    canvas.saveLayer(outline.getBounds().inflate(grow), paint);
+    for (var i = 0; i < _count; i++) {
+      final pl = _placed[i]!;
+      if (frontArmOnly && !pl.frontArm) continue;
+      canvas.save();
+      canvas.translate(pl.x, pl.y);
+      canvas.rotate(pl.angle * pi / 180);
+      if (pl.stretch != 1) canvas.scale(1, pl.stretch);
+      canvas.drawPath(pl.part.outline, _shadowInk);
+      canvas.restore();
+    }
+    canvas.restore();
     canvas.restore();
   }
 
