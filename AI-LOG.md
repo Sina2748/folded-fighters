@@ -267,7 +267,7 @@ Task 6.1 (wall and floor materials, tree, spike wall; arena builder step B part 
   2 PLAYERS says "First to win 2 rounds."), and added Pause to the first match's key hints: at the end of the row with
   one player, once between the two rows in 2 PLAYERS (both buttons if the players use different devices), with a
   clear margin at both screen edges. Tests check that nothing is drawn under the cards and that everything fits.
-- Calmer CPU in 1 PLAYER's first fights: Sina asked for the CPU to attack less in fights 1 to 3 of every run. The Claude
+- Calmer CPU in 1 PLAYER's first fights (b1843dc): Sina asked for the CPU to attack less in fights 1 to 3 of every run. The Claude
   agent first explained how the CPU decides to attack and what already grows with the opponent number, then made it
   wait after every attack (punches, jump attacks, shoves and all items) for 0.5 s + 1.3 s × (1/pace − 1), with the
   paces 40% / 60% / 80% kept together in CpuLevel.calmFights. It still walks, jumps, blocks, dodges and picks items up
