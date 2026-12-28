@@ -230,7 +230,7 @@ Task 6.1 (wall and floor materials, tree, spike wall; arena builder step B part 
   arenas (shuffled once per page, round and round), without their stations but with items; from opponent 4 the run carries
   on through the page's list after the last normal arena played, never repeating an easy one at 4 or 5 nor opponent 3's
   song at 4, and upcomingArena reads the same plan. Tests over many runs of different lengths.
-- Station hint: Sina noticed that nothing told players how to get into a station and chose the wording with
+- Station hint (a2b369e): Sina noticed that nothing told players how to get into a station and chose the wording with
   help; the Claude agent built it. Over a ready booth, for each human player in front who could get in now: "HOLD [key]
   TO GET IN" with that player's chip (S, Down or the controller's down button; two players share one label), the same
   size on screen at every zoom, drawn once and kept. Not for the CPU, the demo or after a touch; gone after two times in.
