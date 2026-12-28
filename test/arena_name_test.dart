@@ -39,6 +39,7 @@ void main() {
     testWithGame<FighterGame>('${mode.name}: the name shows through the countdown and 2 s of fighting, smaller and higher once the fight is on, and is gone by 2.5 s', newGame, (game) async {
       await game.ready();
       game.match.pinnedArena = Arenas.byId('ironlace');
+      game.match.labSetCpuFrozen(true); // (nobody plays: Survival's CPU knocked player 1 out within 2.6 s about 1 run in 200)
       if (mode == GameMode.party) {
         game.flow.labPartyTest(); // (all four fighters, as the Test Lab's "4 PLAYERS test")
       } else {

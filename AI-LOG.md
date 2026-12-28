@@ -234,3 +234,7 @@ Task 6.1 (wall and floor materials, tree, spike wall; arena builder step B part 
   help; the Claude agent built it. Over a ready booth, for each human player in front who could get in now: "HOLD [key]
   TO GET IN" with that player's chip (S, Down or the controller's down button; two players share one label), the same
   size on screen at every zoom, drawn once and kept. Not for the CPU, the demo or after a touch; gone after two times in.
+- Test failing by chance: a test failed once on GitHub (2515 passed, 1 failed). The Claude agent measured it (14
+  failures in 200 runs) and found the cause: the CPU knocked out a player nobody was controlling before the test's
+  checks were done. It fixed that test and one similar one (the arena name in 1 PLAYER) by freezing the CPU, without
+  weakening any check; both then passed 200 runs in a row. Tests only: nothing changes for players.
