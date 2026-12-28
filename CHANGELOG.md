@@ -7,6 +7,7 @@ Newest first. See [version.dart](lib/game/version.dart) for how the numbers work
 
 ## 0.30.0 (28 Dec 2026)
 - The game uses less memory in the browser over long sessions: the soft shadows of the fighters and the items are drawn in a lighter way that looks the same.
+- Release PR: #30
 
 ## 0.29.0 (27 Dec 2026)
 - New STAFF panel on the main menu (mouse only, never on phones): choose which menu lines show (any of them, as long as one game mode stays; hiding SETTINGS hides it in the pause box too), simple fights without items and stations, how fast the game goes back to the title, PARTY to 2 or 3 wins, open the high scores in their own window, and clear the scores (it asks first). If the browser can't save, the panel says so.
