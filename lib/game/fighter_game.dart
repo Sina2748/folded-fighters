@@ -1070,28 +1070,34 @@ class FighterGame extends FlameGame with KeyboardEvents {
   static const double demoBackdropFade = 0.4;
 
   /// New players' keys (see FirstMatchKeys): each human player's row of key chips, in the first round of the first
-  /// match people began since the page opened, 1 PLAYER or 2 PLAYERS, not on touch; empty otherwise.
-  List<KeyRow> get firstMatchKeys {
+  /// match people began since the page opened, 1 PLAYER or 2 PLAYERS, not on touch; empty otherwise. One human
+  /// player: pause at the end of the row; two: each row in from its own side, and [firstMatchPause] between them.
+  List<KeyRow> get firstMatchKeys => _firstMatchHints().$1;
+
+  /// The pause hint shown once between two players' rows (null: none, or only one human player).
+  PauseHint? get firstMatchPause => _firstMatchHints().$2;
+
+  (List<KeyRow>, PauseHint?) _firstMatchHints() {
     final m = match;
-    if (m.demo || m.cpuVsCpu || m.mode == GameMode.party || m.round != 1 || m.playerMatchesBegun != 1) return const [];
-    if (flow.screen != Screen.playing || lastInput == InputKind.touch) return const [];
-    return [
-      for (final f in fighters)
-        if (!m.isCpu(f))
-          () {
-            final player = m.playerOf(f);
-            if (player > 2) return null;
-            final frames = _padFramesOf(player);
-            // A controller's buttons if this player has one (1 PLAYER: and pressed it last), otherwise its keys.
-            final usesPad = frames.isNotEmpty && (m.mode != GameMode.survival || lastInput == InputKind.pad);
-            return (
-              player: player,
-              groups: FirstMatchKeys.row(roster[player - 1].colour, keys: usesPad ? null : (mv) => player == 1 ? mv.p1 : mv.p2),
-              pad: usesPad ? pads.styleOf(frames.first.index) : null,
-              x: FirstMatchKeys.xFor(player),
-            );
-          }(),
-    ].nonNulls.toList();
+    if (m.demo || m.cpuVsCpu || m.mode == GameMode.party || m.round != 1 || m.playerMatchesBegun != 1) return (const [], null);
+    if (flow.screen != Screen.playing || lastInput == InputKind.touch) return (const [], null);
+    final humans = [for (final f in fighters) if (!m.isCpu(f) && m.playerOf(f) <= 2) m.playerOf(f)];
+    final rows = <KeyRow>[
+      for (final player in humans)
+        () {
+          final frames = _padFramesOf(player);
+          // A controller's buttons if this player has one (1 PLAYER: and pressed it last), otherwise its keys.
+          final usesPad = frames.isNotEmpty && (m.mode != GameMode.survival || lastInput == InputKind.pad);
+          return (
+            player: player,
+            groups: FirstMatchKeys.row(roster[player - 1].colour, keys: usesPad ? null : (mv) => player == 1 ? mv.p1 : mv.p2, pause: humans.length == 1),
+            pad: usesPad ? pads.styleOf(frames.first.index) : null,
+            x: FirstMatchKeys.xFor(player),
+          );
+        }(),
+    ];
+    if (rows.length < 2) return (rows, null);
+    return FirstMatchKeys.spread(rows);
   }
 
   /// How much of [firstMatchKeys] shows now (1 through the countdown and the first seconds of the fight, then fading).
@@ -3799,7 +3805,7 @@ class _FirstMatchKeysRows extends PositionComponent {
   @override
   void render(Canvas canvas) {
     final rows = game.firstMatchKeys;
-    if (rows.isNotEmpty) FirstMatchKeys.draw(canvas, rows, game.firstMatchKeysOpacity);
+    if (rows.isNotEmpty) FirstMatchKeys.draw(canvas, rows, game.firstMatchKeysOpacity, pause: game.firstMatchPause);
   }
 }
 

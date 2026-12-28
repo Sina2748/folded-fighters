@@ -215,7 +215,7 @@ KeyMap? keysFor(GameMode mode, int player) => switch (mode) {
 /// Every move with its keys for each player and its controller button: the one list How to Play's cards and the
 /// hints all read, so they can't drift apart.
 enum Move {
-  move('Move', ['A', 'D'], ['Arrows'], 'stick', 'move', touch: 'Stick'),
+  move('Move', ['A', 'D'], ['Arrows'], 'stick', 'move', padAlso: 'D-pad', touch: 'Stick'),
   jump('Jump', ['W'], ['Up'], 'Cross', 'jump', touch: 'Jump'),
   attack('Attack', ['F'], [',', '1'], 'Square', 'attack', touch: 'Attack'),
   block('Block', ['G'], ['.', '2'], 'R1', 'block', touch: 'Block'),
@@ -238,12 +238,13 @@ enum Move {
   /// The controller button (PlayStation names, in words: the font has no button symbols).
   final String pad;
 
-  /// A second button that does it too (Dash: L1 as well as Circle), shown on How to Play's card for the move.
+  /// A second button that does it too (Dash: L1 as well as Circle; Move: the D-pad as well as the stick), shown on
+  /// How to Play's card for the move.
   final String? padAlso;
 
   /// What it does in a word or two ("throw away"), for the controller lines.
   final String short;
 
-  /// Every controller button that does it (How to Play's card for the move: Circle and L1).
+  /// Every controller button that does it (How to Play's card for the move: Circle and L1, the stick and the D-pad).
   List<String> get padButtons => [pad, ?padAlso];
 }

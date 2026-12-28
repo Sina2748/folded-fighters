@@ -1,10 +1,12 @@
+import 'dart:io';
 import 'dart:math';
 import 'dart:ui';
 
 import 'package:flame/components.dart';
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/services.dart' show SystemMouseCursors;
+import 'package:flutter/painting.dart' show TextPainter, TextSpan;
+import 'package:flutter/services.dart' show ByteData, FontLoader, SystemMouseCursors;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reflex_fighters/game/arena.dart';
 import 'package:reflex_fighters/game/camera_fx.dart';
@@ -21,6 +23,7 @@ import 'package:reflex_fighters/game/rumble.dart';
 import 'package:reflex_fighters/game/screens.dart';
 import 'package:reflex_fighters/game/settings.dart';
 import 'package:reflex_fighters/game/sounds.dart';
+import 'package:reflex_fighters/game/ui_text.dart';
 
 import 'support/menu_pick.dart';
 
@@ -474,6 +477,30 @@ void main() {
       }
     });
     expect(menuArtMade, made);
+  });
+
+  test('each mode\'s rules line on the main menu: one line, on the stage floor clear of the strips and the controller note, in the same place for every mode, readable on a phone', () async {
+    final font = FontLoader(UiText.fontFamily)..addFont(File('assets/fonts/Fredoka-Variable.ttf').readAsBytes().then(ByteData.sublistView));
+    await font.load(); // (the real font: the test one draws every letter as a full square)
+    Rect? first;
+    for (final item in [MenuItem.survival, MenuItem.twoPlayer, MenuItem.party]) {
+      // (Laid out here, not with MenuText.layout: that keeps what earlier tests laid out in the test font.)
+      final tp = TextPainter(text: TextSpan(text: item.help, style: UiText.style(25, MenuColours.white, fullSize: true)), textDirection: TextDirection.ltr)..layout();
+      final box = Rect.fromCenter(center: MenuLayout.menuHelp, width: tp.width, height: tp.height);
+      expect(tp.computeLineMetrics(), hasLength(1), reason: item.help);
+      expect(box.left, greaterThan(MenuLayout.menuStrip(0).right + 40), reason: '${item.help}: clear of the strips');
+      expect(box.left, greaterThan(MenuLayout.stageLeft - 40), reason: '${item.help}: on the stage floor');
+      expect(box.right, lessThan(1280 - 16), reason: item.help);
+      expect(box.top, greaterThan(MenuLayout.stageFloorY + 10), reason: '${item.help}: under the floor\'s edge (the fighters stand on it)');
+      expect(box.bottom, lessThan(680 - 18 / 2), reason: '${item.help}: over the "Controller 1 connected" note');
+      expect(box.overlaps(MenuLayout.staffButton), isFalse);
+      first ??= box;
+      expect((box.top, box.bottom, box.center), (first.top, first.bottom, first.center), reason: 'the same line in the same place: nothing jumps');
+      // On a phone the view is scaled down whole: the text stays at least 12 px high.
+      for (final (w, h) in [(844.0, 390.0), (667.0, 375.0)]) {
+        expect(25 * min(w / 1280, h / 720), greaterThanOrEqualTo(12), reason: '$w x $h');
+      }
+    }
   });
 }
 

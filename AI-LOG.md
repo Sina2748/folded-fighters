@@ -260,3 +260,10 @@ Task 6.1 (wall and floor materials, tree, spike wall; arena builder step B part 
   colours could point to the wrong fighter in 4 PLAYERS, and the fight music got louder in HOW TO PLAY during a pause.
   The Claude agent confirmed and fixed them all, with new tests: a "Move" line on the first page, the labels of the
   last device used, each key set in its fighter's colour (grey if unused), and the music kept quiet.
+- How to Play without the lines under the cards: Sina asked to remove the small lines under the How to Play cards and
+  show what they said elsewhere. The Claude agent listed the four lines first, then added a MOVE card at the front of
+  the first page (Dash moved to the second; on a phone 15 pages instead of 14), put "One clean hit = KO." on the Punch
+  card, gave each mode its rules on the main menu (checked against the real rules: a draw gives nobody the round, so
+  2 PLAYERS says "First to win 2 rounds."), and added Pause to the first match's key hints: at the end of the row with
+  one player, once between the two rows in 2 PLAYERS (both buttons if the players use different devices), with a
+  clear margin at both screen edges. Tests check that nothing is drawn under the cards and that everything fits.

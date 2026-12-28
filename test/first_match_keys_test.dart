@@ -68,7 +68,7 @@ void main() {
     expect(rows, hasLength(1));
     final r = rows.single;
     expect((r.player, r.x, r.pad), (1, FirstMatchKeys.sideX, null));
-    expect(said(r), '[A] [D] move [W] jump [F] attack [G] block [H] dash');
+    expect(said(r), '[A] [D] move [W] jump [F] attack [G] block [H] dash [Esc] pause');
     expect(r.groups.every((gr) => gr.$2 == FighterGame.blue), isTrue);
     expect(g.firstMatchKeysOpacity, 1);
     for (var t = 0.0; t < 10 && g.match.phase == MatchPhase.countdown; t += dt) {
@@ -90,9 +90,17 @@ void main() {
     g.match.cpuPlaysP2 = false;
     start(g, GameMode.twoPlayer);
     final rows = g.firstMatchKeys;
-    expect([for (final r in rows) (r.player, r.x)], [(1, 320.0), (2, 960.0)]);
-    expect(said(rows[0]), '[A] [D] move [W] jump [F] attack [G] block [H] dash');
+    expect([for (final r in rows) r.player], [1, 2]);
+    expect(said(rows[0]), '[A] [D] move [W] jump [F] attack [G] block [H] dash'); // (no pause in the rows...)
     expect(said(rows[1]), '[Arrows] move [Up] jump [,] [1] attack [.] [2] block [/] [3] dash');
+    // ...but once, between them: Esc (both play with keys), in the middle of the gap.
+    final pause = g.firstMatchPause!;
+    expect(pause.parts, [(button: 'Esc', pad: null)]);
+    final leftEnd = rows[0].x + FirstMatchKeys.stripWidth(rows[0].groups, null) / 2;
+    final rightStart = rows[1].x - FirstMatchKeys.stripWidth(rows[1].groups, null) / 2;
+    expect(pause.x, closeTo((leftEnd + rightStart) / 2, 1e-9));
+    expect(rows[0].x - FirstMatchKeys.stripWidth(rows[0].groups, null) / 2, closeTo(FirstMatchKeys.edge, 1e-9));
+    expect(rows[1].x + FirstMatchKeys.stripWidth(rows[1].groups, null) / 2, closeTo(1280 - FirstMatchKeys.edge, 1e-9));
     expect(rows[1].groups.every((gr) => gr.$2 == FighterGame.orange), isTrue);
     // The next match: nothing.
     g.match.labGoToTitle();
@@ -106,6 +114,9 @@ void main() {
     g.match.cpuPlaysP2 = true;
     start(g, GameMode.twoPlayer);
     expect([for (final r in g.firstMatchKeys) r.player], [1]);
+    expect(said(g.firstMatchKeys.single), endsWith('[Esc] pause')); // (one human player: pause in the row)
+    expect(g.firstMatchKeys.single.x, FirstMatchKeys.sideX);
+    expect(g.firstMatchPause, isNull);
   });
 
   testWithGame<FighterGame>('with a controller: its buttons, in its own labels', padGame, (g) async {
@@ -114,7 +125,18 @@ void main() {
     start(g, GameMode.survival);
     final r = g.firstMatchKeys.single;
     expect(r.pad, PadStyle.xbox);
-    expect(said(r), '[stick] move [Cross] jump [Square] attack [R1] block [Circle] dash'); // (drawn as A, X, RB, B)
+    expect(said(r), '[stick] move [Cross] jump [Square] attack [R1] block [Circle] dash [Options] pause'); // (drawn as A, X, RB, B, Menu)
+  });
+
+  testWithGame<FighterGame>('2 PLAYERS, one on the keys and one with a controller: pause once, both buttons (Esc / Menu)', padGame, (g) async {
+    await g.ready();
+    g.lastInput = InputKind.keys;
+    g.match.cpuPlaysP2 = false;
+    start(g, GameMode.twoPlayer);
+    final rows = g.firstMatchKeys;
+    expect([for (final r in rows) r.pad], containsAll([null, PadStyle.xbox]));
+    expect(rows.every((r) => !said(r).contains('pause')), isTrue);
+    expect(g.firstMatchPause!.parts, [(button: 'Esc', pad: null), (button: 'Options', pad: PadStyle.xbox)]); // (drawn "Esc / ☰ Menu pause")
   });
 
   testWithGame<FighterGame>('only the first round: not in round 2, nor in the next match', newGame, (g) async {
@@ -162,21 +184,46 @@ void main() {
     expect(g.firstMatchKeys, isEmpty);
   });
 
-  test('the rows fit on their own half of the floor band, clear of the version in the corner', () async {
+  test('the hints fit with a clear margin at both edges: one row alone, or two rows with the pause between them, any devices', () async {
     await loadFont(UiText.fontFamily, 'assets/fonts/Fredoka-Variable.ttf');
-    final rows = [
-      FirstMatchKeys.row(FighterGame.blue, keys: (m) => m.p1),
-      FirstMatchKeys.row(FighterGame.orange, keys: (m) => m.p2),
-      FirstMatchKeys.row(FighterGame.white),
-    ];
-    for (final (i, row) in rows.indexed) {
-      final w = KeyChips.width(row, FirstMatchKeys.size) + 2 * FirstMatchKeys.backPadX;
-      expect(w, lessThan(2 * FirstMatchKeys.sideX - 20), reason: 'row $i: $w wide');
-      expect(w, greaterThan(200), reason: 'row $i (measured in the real font)');
+    expect(FirstMatchKeys.size, 16);
+    const margin = 24.0; // (at least this clear at each screen edge, and between the strips)
+    KeyRow r(int player, PadStyle? pad, {bool pause = false}) => (
+          player: player,
+          groups: FirstMatchKeys.row(FighterGame.blue, keys: pad != null ? null : (m) => player == 1 ? m.p1 : m.p2, pause: pause),
+          pad: pad,
+          x: FirstMatchKeys.xFor(player),
+        );
+    double w(KeyRow row) => FirstMatchKeys.stripWidth(row.groups, row.pad);
+    // One human player (1 PLAYER, or against the CPU: always player 1, the CPU plays player 2): pause at the end of
+    // its row, inside its own half.
+    for (final pad in [null, ...PadStyle.values]) {
+      for (final player in [1]) {
+        final row = r(player, pad, pause: true);
+        final half = player == 1 ? const (0.0, 640.0) : const (640.0, 1280.0);
+        expect(row.x - w(row) / 2, greaterThan(half.$1 + margin), reason: 'player $player, $pad');
+        expect(row.x + w(row) / 2, lessThan(half.$2 - margin), reason: 'player $player, $pad');
+        expect(w(row), greaterThan(300), reason: 'measured in the real font');
+      }
     }
+    // Two: every mix of keys and controllers, the widest first (the arrows' row).
+    for (final p1 in [null, ...PadStyle.values]) {
+      for (final p2 in [null, ...PadStyle.values]) {
+        final (rows, pause) = FirstMatchKeys.spread([r(1, p1), r(2, p2)]);
+        final left = rows[0].x - w(rows[0]) / 2, leftEnd = rows[0].x + w(rows[0]) / 2;
+        final rightStart = rows[1].x - w(rows[1]) / 2, right = rows[1].x + w(rows[1]) / 2;
+        final pw = FirstMatchKeys.pauseWidth(pause.parts);
+        expect(left, greaterThanOrEqualTo(margin), reason: '$p1 + $p2');
+        expect(right, lessThanOrEqualTo(1280 - margin), reason: '$p1 + $p2');
+        expect(pause.x - pw / 2 - leftEnd, greaterThanOrEqualTo(12), reason: '$p1 + $p2: pause clear of the left row');
+        expect(rightStart - (pause.x + pw / 2), greaterThanOrEqualTo(12), reason: '$p1 + $p2: pause clear of the right row');
+        expect(pause.parts.length, p1 == p2 ? 1 : 2, reason: '$p1 + $p2: each device\'s button once');
+      }
+    }
+    // In the floor band, under the fighters' feet, over the corner labels; far below the timer at the top.
     final h = KeyChips.chipHeight(FirstMatchKeys.size) + 2 * FirstMatchKeys.backPadY;
-    expect(FirstMatchKeys.y + h / 2, lessThan(FighterGame.arenaHeight - 24)); // (over the corner labels' line: DEV, the version)
-    expect(FirstMatchKeys.y - h / 2, greaterThan(640)); // (in the floor band, under the fighters' feet)
+    expect(FirstMatchKeys.y + h / 2, lessThan(FighterGame.arenaHeight - 24));
+    expect(FirstMatchKeys.y - h / 2, greaterThan(640));
   });
 
   test('the opacity: whole through the countdown and for 4 s of the fight, fading, then gone; nothing between rounds', () {

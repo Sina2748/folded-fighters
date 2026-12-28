@@ -4,10 +4,12 @@ Every release to prod gets a version number and a short list of what changed.
 Newest first. See [version.dart](lib/game/version.dart) for how the numbers work.
 
 ## Unreleased (on QA, coming in the next release)
-- The CONTROLS box is gone: Tab, and a controller's Share / View / minus button or touchpad click, now do nothing in a fight (only Esc, a controller's Options and the phone's pause button pause the game). How to Play's moves page shows just "Pause Esc" at the bottom, in the middle.
+- The CONTROLS box is gone: Tab, and a controller's Share / View / minus button or touchpad click, now do nothing in a fight (only Esc, a controller's Options and the phone's pause button pause the game).
 - The pause box has a HOW TO PLAY line between SETTINGS and QUIT TO MENU: it opens the How to Play pages over the paused fight, and BACK or Esc goes back to the pause box. It works with the keys, a controller, the mouse and a finger, hides when the STAFF panel hides HOW TO PLAY, and left alone it goes back to the title like the pause box.
 - How to Play's Dash card shows both controller buttons that dash: Circle and L1 (B and LB on Xbox, A and L on Nintendo).
-- How to Play's first page shows how to move: "Move A D Arrows" at the bottom (the stick and the D-pad with a controller, the phone's stick on a phone).
+- How to Play has no small lines under the cards any more, just the page dots. A new MOVE card comes first (A D and the arrows, the stick and the D-pad, or the phone's stick), and Dash moves to the second page (on a phone, How to Play now has 15 pages instead of 14). The Punch card says "One clean hit = KO."
+- The main menu's line under the picture gives each mode's rules: 1 PLAYER "Beat as many as you can.", 2 PLAYERS "First to win 2 rounds.", PARTY 2-4 "Last one standing wins the round."
+- The key hints at the start of the first match also show Pause (Esc, or the controller's Options / Menu / +): at the end of the row with one player, and once in the middle between the two rows in 2 PLAYERS (both buttons if one player is on the keys and the other on a controller). Not on phones, which have a pause button.
 - How to Play shows the keys or the controller's buttons for whatever was pressed last, so the keyboard help no longer disappears just because a controller is plugged in.
 - Opened from a paused 4 PLAYERS match, How to Play colours each key set like the fighter using it (grey if nobody is).
 - With How to Play open over a paused fight, the fight music stays at the quiet pause level until the fight goes on.

@@ -19,12 +19,13 @@ enum Screen { title, mainMenu, howToPlay, leaderboard, playing, paused, stillThe
 /// What a key means for moving between screens (see [ScreenFlow.keyFor]).
 enum FlowKey { up, down, left, right, choose, back, other }
 
-/// The main menu's choices, top to bottom: what each says, and the help line under the stage for it. (The code
+/// The main menu's choices, top to bottom: what each says, and the help line under the stage for it (a mode's: its
+/// rules in a few words; How to Play has no rules line of its own any more). (The code
 /// names stay as they were: survival is "1 PLAYER", party "PARTY 2-4", leaderboard "HIGH SCORES".)
 enum MenuItem {
-  survival('1 PLAYER', 'Survival: beat as many fighters as you can.'),
-  twoPlayer('2 PLAYERS', 'One against one. First to win 2 rounds.'),
-  party('PARTY 2-4', 'Everyone against everyone, last one standing.'),
+  survival('1 PLAYER', 'Beat as many as you can.'), // (one lost round ends the run)
+  twoPlayer('2 PLAYERS', 'First to win 2 rounds.'), // (MatchController.roundsToWin; a draw gives nobody the round)
+  party('PARTY 2-4', 'Last one standing wins the round.'), // (the match: first to 3 or 2 wins, set in the STAFF panel)
   howToPlay('HOW TO PLAY', 'Moves, items and arenas.'),
   leaderboard('HIGH SCORES', 'The best Survival runs on this computer.'),
   settings('SETTINGS', 'Sound, music, screen shake and rumble.');
@@ -123,7 +124,7 @@ class ScreenFlow {
 
   /// With touch only, How to Play shows two bigger cards a page (HowToPlay.phonePages): the page each of those comes
   /// from, in order. (The tests check it against HowToPlay.)
-  static const howToPhoneFrom = [0, 0, 1, 2, 2, 3, 3, 4, 4, 5, 6, 6, 7, 7];
+  static const howToPhoneFrom = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 6, 6, 7, 7];
 
   /// The How to Play page showing (0 is the first).
   int howToPage = 0;

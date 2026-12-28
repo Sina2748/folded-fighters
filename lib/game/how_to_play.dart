@@ -24,7 +24,9 @@ import 'station_art.dart';
 import 'ui_text.dart';
 
 // Task 8.1: How to Play as pages of cards (Task 8.9: pages of at most 4, two each of MOVES, ITEMS, ARENA and STATIONS,
-// in a 2 x 2 grid: 6-7 demos running at once stuttered in the browser). Each card has a small looping
+// in a 2 x 2 grid: 6-7 demos running at once stuttered in the browser). Nothing under the cards but the page dots: what
+// the old lines there said is on the cards (Move, Punch), on the main menu (each mode's rules) and in the first
+// match's key hints (Pause). Each card has a small looping
 // demo at the top, drawn with the real game drawings: real Fighter objects (in the current art style) pressing
 // scripted buttons, with the real items and hazards (grenades, darts, mines, gasoline, springs, fans, walls...).
 // The demos are cosmetic only: they live here, outside the match and the world, play no sounds and touch
@@ -54,7 +56,6 @@ class HowToCard {
 class HowToPlay {
   static const pageNames = ['MOVES', 'MOVES', 'ITEMS', 'ITEMS', 'ARENA', 'ARENA', 'STATIONS', 'STATIONS'];
   static const int maxCards = 4; // never more cards on a page (Task 8.9: more demos at once stuttered in the browser)
-  static const int moveLinePage = 0, movesHintPage = 1, hintLinePage = 5, partyLinePage = 4; // the pages with the move line, the pause line, the rules line, and 4 PLAYERS' line
 
   // --- Layout (the 1280 x 720 screen) ---
   static const double titleY = 44; // "HOW TO PLAY"...
@@ -63,25 +64,22 @@ class HowToPlay {
   static const double gridTop = 112, gridBottom = 614; // the cards fill this band (2 x 2)...
   static const double gridLeft = 84, gridRight = FighterGame.arenaWidth - 84; // ...between the page arrows
   static const double gap = 18; // between cards
-  static const double bottomLineY = 638; // the page's own line under the grid
   static const double dotsY = 672; // the page dots
   static const double demoStep = 1 / 120; // the demos move in steps this long (a slow frame never makes a fighter skip a move)...
   static const double demoCatchUp = 0.25; // ...catching up at most this much in one frame (a longer stall: they just play on later)
   static const double arrowInset = 34; // the "<" ">" this far in from the screen's edges
   static const double startStagger = 0.27; // each card's demo starts this much later than the one before
 
-  static const String hintLine = 'One clean hit wins the round.   2 Players: best of 3.   1 Player (Survival): beat as many as you can.';
-  static const String partyLine = 'Party: everyone vs everyone, last one standing wins.'; // (Task 10.1)
-
   /// Every card, page by page (the same cards and order as before, at most [maxCards] a page).
   static final List<List<HowToCard>> pages = [
     [
-      HowToCard('Punch', ['One clean hit wins.'], PunchDemo.new, buttons: [Move.attack]),
+      HowToCard('Move', ['Walk left and right.'], MoveDemo.new, buttons: [Move.move]),
+      HowToCard('Punch', ['One clean hit = KO.'], PunchDemo.new, buttons: [Move.attack]),
       HowToCard('Block', ['Stops punches and darts.'], BlockDemo.new, buttons: [Move.block]),
       HowToCard('Jump', ['Jump up through ledges.'], JumpDemo.new, buttons: [Move.jump]),
-      HowToCard('Dash: shove!', ['Works through a shield.'], DashDemo.new, buttons: [Move.dash]),
     ],
     [
+      HowToCard('Dash: shove!', ['Works through a shield.'], DashDemo.new, buttons: [Move.dash]),
       HowToCard('Grab / throw away', ['Walk over items to grab.'], GrabDemo.new, buttons: [Move.throwAway]),
       HowToCard('In the air too', ['Attack, block, grab in the air.'], AirDemo.new, buttons: [Move.jump, Move.attack]),
     ],
@@ -123,11 +121,10 @@ class HowToPlay {
 
   /// With touch only (a phone, where the small text is too small to read): two bigger cards a page, side by side,
   /// their text about twice as big. The same cards in the same order: each page above split in twos ([page]: the page
-  /// it comes from, for its name; [last]: its last part, which shows that page's own line).
-  static final List<({int page, List<HowToCard> cards, bool last})> phonePages = [
+  /// it comes from, for its name).
+  static final List<({int page, List<HowToCard> cards})> phonePages = [
     for (var p = 0; p < pages.length; p++)
-      for (var i = 0; i < pages[p].length; i += phoneCards)
-        (page: p, cards: pages[p].sublist(i, min(i + phoneCards, pages[p].length)), last: i + phoneCards >= pages[p].length),
+      for (var i = 0; i < pages[p].length; i += phoneCards) (page: p, cards: pages[p].sublist(i, min(i + phoneCards, pages[p].length))),
   ];
   static const int phoneCards = 2;
 
@@ -277,7 +274,7 @@ class HowToPlay {
         ];
     if (touch) return [(parts((m) => [if (m.touch.isNotEmpty) m.touch else m.label]), FighterGame.white)];
     return pad
-        ? [(parts((m) => m.padButtons), FighterGame.white)] // (Dash: Circle and L1, in this controller's names)
+        ? [(parts((m) => m.padButtons), FighterGame.white)] // (Dash: Circle and L1, in this controller's names; Move: stick, D-pad)
         : [(parts((m) => m.p1), keys.$1), (parts((m) => m.p2), keys.$2)];
   }
 
@@ -287,24 +284,7 @@ class HowToPlay {
   /// A key set nobody plays with (over a paused PARTY match).
   static const Color unusedKeys = FighterGame.grey;
 
-  /// The line under the first moves page: how to walk. Each set's left / right keys (A D, the arrows), or the stick and
-  /// the D-pad (both move), or the phone's stick.
-  static List<KeyGroup> moveLine({required bool pad, bool touch = false, KeyColours keys = playerColours}) => [
-        if (touch) ([const KeyPart.text('Move'), KeyPart(Move.move.touch)], FighterGame.grey),
-        if (!touch && pad) ([const KeyPart.text('Move'), ...KeyChips.chips(['stick', 'D-pad'])], FighterGame.grey),
-        if (!touch && !pad) ...[
-          ([const KeyPart.text('Move')], FighterGame.grey),
-          (KeyChips.chips(Move.move.p1), keys.$1),
-          (KeyChips.chips(Move.move.p2), keys.$2),
-        ],
-      ];
-
-  /// The line under the moves grid: pause, with its key or button chip (drawn centred).
-  static List<KeyGroup> movesHint({required bool pad, bool touch = false}) => [
-        ([const KeyPart.text('Pause'), KeyPart(touch ? Move.pause.touch : (pad ? Move.pause.pad : Move.pause.p1.first))], FighterGame.grey),
-      ];
-
-  /// [page]'s name and number at the top ("MOVES  1/8"; on a phone, "MOVES  1/14").
+  /// [page]'s name and number at the top ("MOVES  1/8"; on a phone, "MOVES  1/15").
   static String pageTitle(int page, {required bool touch}) =>
       '${pageNames[touch ? phonePages[page].page : page]}  ${page + 1}/${pageCount(touch: touch)}';
 
@@ -349,12 +329,6 @@ class HowToPlay {
         y += st.lineGap;
       }
     }
-    // The page's own line (on a phone, under the last of its parts).
-    final from = touch ? phonePages[page].page : page, lineHere = !touch || phonePages[page].last;
-    if (lineHere && from == moveLinePage) KeyChips.draw(canvas, moveLine(pad: pad, touch: touch, keys: keys), cx, bottomLineY, 17);
-    if (lineHere && from == movesHintPage) KeyChips.draw(canvas, movesHint(pad: pad, touch: touch), cx, bottomLineY, 17);
-    if (lineHere && from == hintLinePage) _text(canvas, hintLine, cx, bottomLineY, 18, FighterGame.grey);
-    if (lineHere && from == partyLinePage) _text(canvas, partyLine, cx, bottomLineY, 18, FighterGame.grey);
     // The page dots.
     final count = pageCount(touch: touch);
     for (var i = 0; i < count; i++) {
@@ -573,6 +547,23 @@ abstract class CardDemo {
 }
 
 // --- Page 1: moves ---
+
+/// Move: Prism walks right, stops, then walks back left to where it began.
+class MoveDemo extends CardDemo {
+  late Fighter p;
+  @override
+  Rect get view => const Rect.fromLTRB(380, 390, 900, 640);
+  @override
+  double get length => 2.0;
+  @override
+  void setUp() => p = prism(500);
+
+  @override
+  void script(double dt) {
+    if (during(0.15, 0.85)) p.input.right = true;
+    if (during(1.1, 1.8)) p.input.left = true;
+  }
+}
 
 class PunchDemo extends CardDemo {
   late Fighter p, e;

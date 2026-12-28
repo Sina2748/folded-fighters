@@ -157,9 +157,9 @@ void main() {
       final flow = setup()..handleKey(FlowKey.choose);
       expect([for (final i in MenuItem.values) flow.menuLabel(i)], ['1 PLAYER', '2 PLAYERS', 'PARTY 2-4', 'HOW TO PLAY', 'HIGH SCORES', 'SETTINGS']);
       expect([for (final i in MenuItem.values) i.help], [
-        'Survival: beat as many fighters as you can.',
-        'One against one. First to win 2 rounds.',
-        'Everyone against everyone, last one standing.',
+        'Beat as many as you can.',
+        'First to win 2 rounds.',
+        'Last one standing wins the round.',
         'Moves, items and arenas.',
         'The best Survival runs on this computer.',
         'Sound, music, screen shake and rumble.',
@@ -168,6 +168,20 @@ void main() {
       expect(flow.menuChoice, MenuItem.settings);
       press(flow, [FlowKey.down, FlowKey.down]);
       expect(flow.menuChoice, MenuItem.twoPlayer);
+    });
+
+    test('the modes\' help lines match the real rules (PARTY\'s says nothing of the match length, which the STAFF panel sets)', () {
+      expect(MenuItem.twoPlayer.help, 'First to win ${MatchController.roundsToWin} rounds.'); // (a draw gives nobody the round)
+      final m = setup().match;
+      for (final wins in [3, 2]) {
+        m
+          ..mode = GameMode.party
+          ..partyWins = wins;
+        expect(m.winsNeeded, wins);
+        expect(MenuItem.party.help, isNot(contains('$wins')), reason: 'right whatever the STAFF panel sets');
+      }
+      expect(MenuItem.party.help, 'Last one standing wins the round.');
+      expect(MenuItem.survival.help, 'Beat as many as you can.');
     });
 
     test('each item opens the right thing: the two modes start their match, PARTY 2-4 its JOIN screen, the others their screen and back', () {

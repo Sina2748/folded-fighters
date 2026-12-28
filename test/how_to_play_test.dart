@@ -70,8 +70,8 @@ void main() {
     expect(ScreenFlow.howToPages, HowToPlay.pages.length);
     expect(HowToPlay.pages.length, 8);
     String names(int page) => HowToPlay.pages[page].map((c) => c.name).join(', ');
-    expect(names(0), 'Punch, Block, Jump, Dash: shove!');
-    expect(names(1), 'Grab / throw away, In the air too');
+    expect(names(0), 'Move, Punch, Block, Jump');
+    expect(names(1), 'Dash: shove!, Grab / throw away, In the air too');
     expect(names(2), 'Stick, Grenade, Darts, Jetpack');
     expect(names(3), 'Mines, Gas can, Chainsaw');
     expect(names(4), 'Spring, Fan, Spikes, Sea / lava');
@@ -80,7 +80,8 @@ void main() {
     expect(names(7), 'Missile, Quadcopter, Air strike');
     expect(HowToPlay.pages.every((p) => p.length <= HowToPlay.maxCards), isTrue);
     expect(HowToPlay.maxCards, 4);
-    expect((HowToPlay.movesHintPage, HowToPlay.hintLinePage), (1, 5)); // (the pause / controls line, the rules line)
+    expect(HowToPlay.pages[0][0].buttons, [Move.move]); // (Move first, with its keys)
+    expect(HowToPlay.pages[0][1].lines.single, 'One clean hit = KO.'); // (the old rules line's "one clean hit")
     expect(HowToPlay.pages[2][0].lines.single, contains('${Fighter.stickUsesPerPickup} swings'));
     expect(HowToPlay.pages[2][2].lines.single, contains('${Fighter.dartsPerBundle} throws'));
     // The station cards' buttons: get in, then attack for each kind.
@@ -176,7 +177,7 @@ void main() {
     expect(h.demos.first.clock, closeTo(HowToPlay.demoCatchUp, HowToPlay.demoStep));
   });
 
-  test('every card fits inside 1280 x 720, between the title and the bottom line, with no overlap', () {
+  test('every card fits inside 1280 x 720, between the title and the page dots, with no overlap', () {
     for (final page in HowToPlay.pages) {
       final rects = HowToPlay.cardRects(page.length);
       for (var i = 0; i < rects.length; i++) {
@@ -184,7 +185,7 @@ void main() {
         expect(r.left, greaterThan(HowToPlay.arrowInset + 20));
         expect(r.right, lessThan(FighterGame.arenaWidth - HowToPlay.arrowInset - 20));
         expect(r.top, greaterThan(HowToPlay.pageTitleY + 16));
-        expect(r.bottom, lessThan(HowToPlay.bottomLineY - 12));
+        expect(r.bottom, lessThan(HowToPlay.dotsY - 30));
         for (var j = i + 1; j < rects.length; j++) {
           expect(r.overlaps(rects[j]), isFalse);
         }
@@ -272,16 +273,12 @@ void main() {
     expect(show(HowToPlay.buttonLabels([Move.dash], pad: true)), '[Circle] [L1]');
     expect(show(HowToPlay.buttonLabels([Move.dash], pad: false)), '[H] | [/] [3]'); // (the keys as before)
     expect(show(HowToPlay.buttonLabels([Move.dash], pad: false, touch: true)), '[Dash]');
-    // The line under the moves: Pause only (one group, drawn centred), no Controls.
-    expect(show(HowToPlay.movesHint(pad: false)), 'Pause [Esc]');
-    expect(show(HowToPlay.movesHint(pad: true)), 'Pause [Options]');
-    expect(show(HowToPlay.movesHint(pad: false, touch: true)), 'Pause [Pause]');
     expect(Move.values.map((m) => m.label), isNot(contains('Controls')));
-    // The line under the first moves page: how to walk (both key sets, or the stick and the D-pad, or the phone's stick).
-    expect(show(HowToPlay.moveLine(pad: false)), 'Move | [A] [D] | [Arrows]');
-    expect(HowToPlay.moveLine(pad: false).map((g) => g.$2), [FighterGame.grey, FighterGame.blue, FighterGame.orange]);
-    expect(show(HowToPlay.moveLine(pad: true)), 'Move [stick] [D-pad]');
-    expect(show(HowToPlay.moveLine(pad: false, touch: true)), 'Move [Stick]');
+    // Move: both key sets' left / right, or the stick and the D-pad (both move), or the phone's stick.
+    expect(show(HowToPlay.buttonLabels([Move.move], pad: false)), '[A] [D] | [Arrows]');
+    expect(HowToPlay.buttonLabels([Move.move], pad: false).map((g) => g.$2), [FighterGame.blue, FighterGame.orange]);
+    expect(show(HowToPlay.buttonLabels([Move.move], pad: true)), '[stick] [D-pad]');
+    expect(show(HowToPlay.buttonLabels([Move.move], pad: false, touch: true)), '[Stick]');
     expect(Move.attack.p1, ['F']); // (one key per chip, from the shared data)
     for (final page in HowToPlay.pages) {
       for (final card in page) {
@@ -290,26 +287,31 @@ void main() {
     }
   });
 
-  test('the first MOVES page shows how to move: a line under its 4 cards (still at most 4), on the phone under its second half', () {
-    expect(HowToPlay.moveLinePage, 0);
-    expect(HowToPlay.pages[HowToPlay.moveLinePage], hasLength(HowToPlay.maxCards));
-    expect([HowToPlay.movesHintPage, HowToPlay.hintLinePage, HowToPlay.partyLinePage], isNot(contains(HowToPlay.moveLinePage)));
-    expect(HowToPlay.pages.every((p) => p.length <= HowToPlay.maxCards), isTrue);
-    expect(HowToPlay.pages.expand((p) => p).any((c) => c.buttons.contains(Move.move)), isFalse); // (a line, not a card)
-    // It fits across the screen between the page arrows, with each style and on a phone.
-    for (final style in PadStyle.values) {
-      KeyChips.style = style;
-      for (final (pad, touch) in [(false, false), (true, false), (false, true)]) {
-        final w = KeyChips.width(HowToPlay.moveLine(pad: pad, touch: touch), 17);
-        expect(w, lessThan(HowToPlay.gridRight - HowToPlay.gridLeft - 200), reason: '$style pad $pad touch $touch: $w');
+  test('nothing under the cards but the page dots, on every page, with keys, a controller and on a phone', () async {
+    const back = Color(0xFF0E1A2B);
+    for (final (pad, touch) in [(false, false), (true, false), (false, true)]) {
+      for (var page = 0; page < HowToPlay.pageCount(touch: touch); page++) {
+        final h = HowToPlay()..update(1 / 60, page, touch: touch);
+        final r = PictureRecorder();
+        final c = Canvas(r)..drawColor(back, BlendMode.src);
+        h.render(c, page, pad: pad, touch: touch);
+        final image = await r.endRecording().toImage(1280, 720);
+        final data = (await image.toByteData())!.buffer.asUint8List();
+        image.dispose();
+        final top = (HowToPlay.gridBottom + 2).ceil(), bottom = (HowToPlay.dotsY - 10).floor();
+        var marked = 0;
+        for (var y = top; y < bottom; y++) {
+          for (var x = 0; x < 1280; x++) {
+            final i = 4 * (y * 1280 + x);
+            if ((data[i] - 0x0E).abs() + (data[i + 1] - 0x1A).abs() + (data[i + 2] - 0x2B).abs() > 6) marked++;
+          }
+        }
+        expect(marked, 0, reason: 'page ${page + 1}, pad $pad, touch $touch: something drawn under the cards');
       }
     }
-    KeyChips.style = PadStyle.playStation;
-    // On a phone the first page is two phone pages: the line is under the second one.
-    expect([for (final p in HowToPlay.phonePages) if (p.page == HowToPlay.moveLinePage) p.last], [false, true]);
   });
 
-  test('the key sets\' colours can be given (PARTY): every key card and the move line use them; the controller and touch don\'t', () {
+  test('the key sets\' colours can be given (PARTY): every key card uses them (Move too); the controller and touch don\'t', () {
     const keys = (mossColour, HowToPlay.unusedKeys);
     for (final page in HowToPlay.pages) {
       for (final card in page.where((c) => c.buttons.isNotEmpty)) {
@@ -317,7 +319,7 @@ void main() {
         expect(HowToPlay.buttonLabels(card.buttons, pad: true, keys: keys).map((g) => g.$2), [FighterGame.white], reason: card.name);
       }
     }
-    expect(HowToPlay.moveLine(pad: false, keys: keys).skip(1).map((g) => g.$2), [mossColour, HowToPlay.unusedKeys]);
+    expect(HowToPlay.pages[0][0].buttons, [Move.move]);
   });
 
   test('the PlayStation face buttons are round symbol chips, as wide as a chip is tall; L1, R1, Options stay text', () {
@@ -330,6 +332,7 @@ void main() {
     }
     expect(KeyChips.isFace(const KeyPart.text('Cross')), isFalse); // (plain words stay words)
     expect(Move.dash.padButtons, ['Circle', 'L1']);
+    expect(Move.move.padButtons, ['stick', 'D-pad']);
   });
 
   test('the chips name the buttons the way the pad does: Xbox A B X Y / RB LB Menu, Nintendo B A Y X / R L +', () {
