@@ -238,7 +238,7 @@ Task 6.1 (wall and floor materials, tree, spike wall; arena builder step B part 
   failures in 200 runs) and found the cause: the CPU knocked out a player nobody was controlling before the test's
   checks were done. It fixed that test and one similar one (the arena name in 1 PLAYER) by freezing the CPU, without
   weakening any check; both then passed 200 runs in a row. Tests only: nothing changes for players.
-- Lighter soft shadows: a long run on the Mac showed the tab's memory growing from 195 MB to 1.6 GB in 8.4 hours of
+- Lighter soft shadows (7d44d8e): a long run on the Mac showed the tab's memory growing from 195 MB to 1.6 GB in 8.4 hours of
   the title demo, and the blurred shadows were part of the cause (the browser's drawing engine made new textures for
   them every frame). The Claude agent drew the fighters' and the items' ground shadows as one soft gradient made once,
   and the figure's and the front arm's shadows by blurring a layer instead of the shape; the shadows look the same.
