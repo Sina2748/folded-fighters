@@ -16,6 +16,7 @@ Newest first. See [version.dart](lib/game/version.dart) for how the numbers work
 - How to Play shows the keys or the controller's buttons for whatever was pressed last, so the keyboard help no longer disappears just because a controller is plugged in.
 - Opened from a paused 4 PLAYERS match, How to Play colours each key set like the fighter using it (grey if nobody is).
 - With How to Play open over a paused fight, the fight music stays at the quiet pause level until the fight goes on.
+- Release PR: #31
 
 ## 0.30.0 (28 Dec 2026)
 - The game uses less memory in the browser over long sessions: the soft shadows of the fighters and the items are drawn in a lighter way that looks the same.
