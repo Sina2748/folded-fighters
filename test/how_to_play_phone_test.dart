@@ -34,16 +34,14 @@ void main() {
 
   test('the phone\'s pages: the same cards in the same order, at most two a page, each page named after the one it comes from', () {
     final phone = HowToPlay.phonePages;
-    expect(phone, hasLength(14));
-    expect(HowToPlay.pageCount(touch: true), 14);
+    expect(phone, hasLength(15)); // (MOVES' 4 + 3 cards: 4 phone pages)
+    expect(HowToPlay.pageCount(touch: true), 15);
     expect(HowToPlay.pageCount(touch: false), 8);
     expect(phone.every((p) => p.cards.isNotEmpty && p.cards.length <= 2), isTrue);
     expect([for (final p in phone) ...p.cards], [for (final p in HowToPlay.pages) ...p]);
     expect([for (final p in phone) p.page], ScreenFlow.howToPhoneFrom);
-    // The last part of each page carries its own line (pause, the rules, PARTY).
-    expect([for (final (i, p) in phone.indexed) if (p.last) i], [1, 2, 4, 6, 8, 9, 11, 13]);
-    expect(HowToPlay.pageTitle(0, touch: true), 'MOVES  1/14');
-    expect(HowToPlay.pageTitle(13, touch: true), 'STATIONS  14/14');
+    expect(HowToPlay.pageTitle(0, touch: true), 'MOVES  1/15');
+    expect(HowToPlay.pageTitle(14, touch: true), 'STATIONS  15/15');
     expect(HowToPlay.pageTitle(0, touch: false), 'MOVES  1/8'); // (unchanged)
   });
 
@@ -60,7 +58,7 @@ void main() {
         expect(r.left, greaterThan(HowToPlay.arrowInset + 20));
         expect(r.right, lessThan(FighterGame.arenaWidth - HowToPlay.arrowInset - 20));
         expect(r.top, greaterThan(HowToPlay.pageTitleY + 16));
-        expect(r.bottom, lessThan(HowToPlay.bottomLineY - 12));
+        expect(r.bottom, lessThan(HowToPlay.dotsY - 30));
       }
       if (count == 2) expect((rects[0].top, rects[0].overlaps(rects[1])), (rects[1].top, false)); // side by side
     }
@@ -86,20 +84,20 @@ void main() {
         expect(UiText.paint(p.name, FighterGame.white, title: true).getLineMetrics(card.name).width, lessThan(r.width - 24), reason: card.name);
       }
     }
-    // The 14 dots fit between the page arrows.
-    expect(HowToPlay.dotAt(0, 14).dx, greaterThan(HowToPlay.arrowInset + 40));
-    expect(HowToPlay.dotAt(13, 14).dx, lessThan(FighterGame.arenaWidth - HowToPlay.arrowInset - 40));
+    // The 15 dots fit between the page arrows.
+    expect(HowToPlay.dotAt(0, 15).dx, greaterThan(HowToPlay.arrowInset + 40));
+    expect(HowToPlay.dotAt(14, 15).dx, lessThan(FighterGame.arenaWidth - HowToPlay.arrowInset - 40));
   });
 
-  testWithGame<FighterGame>('with touch: 14 pages of two cards, round and round; with keys: the 8 pages as before; a switch keeps the same cards in view',
+  testWithGame<FighterGame>('with touch: 15 pages of two cards, round and round; with keys: the 8 pages as before; a switch keeps the same cards in view',
       newGame, (g) async {
     await g.ready();
     g.lastInput = InputKind.touch;
     g.flow.labShow(Screen.howToPlay);
     run(g, 0.6);
-    expect((g.flow.howToTouch, g.flow.howToPageCount, g.flow.howToPage), (true, 14, 0));
+    expect((g.flow.howToTouch, g.flow.howToPageCount, g.flow.howToPage), (true, 15, 0));
     expect(g.howTo.demos, hasLength(2));
-    for (var i = 1; i < 14; i++) {
+    for (var i = 1; i < 15; i++) {
       g.flow.handleKey(FlowKey.right);
       run(g, dt);
       expect(g.flow.howToPage, i);
@@ -111,8 +109,8 @@ void main() {
     g.flow.handleKey(FlowKey.right);
     run(g, dt);
     expect(g.flow.howToPage, 0); // round again
-    // Phone page 6 of 14 (ITEMS: Mines, Gas can) -> with keys, page 4 of 8 (the same cards, and the Chainsaw).
-    g.flow.howToPage = 5;
+    // Phone page 7 of 15 (ITEMS: Mines, Gas can) -> with keys, page 4 of 8 (the same cards, and the Chainsaw).
+    g.flow.howToPage = 6;
     run(g, dt);
     g.lastInput = InputKind.keys;
     run(g, dt);
@@ -121,7 +119,7 @@ void main() {
     // ...and back: the first phone page of it.
     g.lastInput = InputKind.touch;
     run(g, dt);
-    expect(g.flow.howToPage, 5);
+    expect(g.flow.howToPage, 6);
     // Keys: Enter on the last page leaves, as before (8 pages).
     g.lastInput = InputKind.keys;
     run(g, dt);

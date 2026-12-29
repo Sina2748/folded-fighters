@@ -157,6 +157,7 @@ void main() {
   test('the CPU uses all 3: each throw comes soon after the last while the player is in range', () {
     final level = CpuLevel.forOpponent(3);
     final m = setUp(p2x: 750, cpu: CpuBrain(level, random: Random(2)), levelFor: (_) => level);
+    m.cpu.attackPace = 1; // (the usual pace: 1 PLAYER's first fights are calmer, see cpu_calm_test.dart)
     final throws = <double>[];
     var time = 0.0;
     m.onThrow = (f) {

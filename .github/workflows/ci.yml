@@ -1,6 +1,7 @@
 # Tests every change, then publishes the game to GitHub Pages.
-#   main    -> prod  (https://<user>.github.io/reflex-fighters/)
-#   develop -> qa    (https://<user>.github.io/reflex-fighters/qa/)
+#   main    -> prod  (https://<user>.github.io/folded-fighters/)
+#   develop -> qa    (https://<user>.github.io/folded-fighters/qa/)
+# The path is the repository's own name (github.event.repository.name), so a rename needs no change here.
 # Every publish rebuilds both, so a push to one never wipes the other.
 # Pull requests only run the tests.
 name: CI and deploy

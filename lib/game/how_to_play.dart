@@ -24,11 +24,16 @@ import 'station_art.dart';
 import 'ui_text.dart';
 
 // Task 8.1: How to Play as pages of cards (Task 8.9: pages of at most 4, two each of MOVES, ITEMS, ARENA and STATIONS,
-// in a 2 x 2 grid: 6-7 demos running at once stuttered in the browser). Each card has a small looping
+// in a 2 x 2 grid: 6-7 demos running at once stuttered in the browser). Nothing under the cards but the page dots: what
+// the old lines there said is on the cards (Move, Punch), on the main menu (each mode's rules) and in the first
+// match's key hints (Pause). Each card has a small looping
 // demo at the top, drawn with the real game drawings: real Fighter objects (in the current art style) pressing
 // scripted buttons, with the real items and hazards (grenades, darts, mines, gasoline, springs, fans, walls...).
 // The demos are cosmetic only: they live here, outside the match and the world, play no sounds and touch
 // nothing else; flipping the page or leaving the screen throws them away.
+
+/// The two key sets' chip colours: the A D W F G H set's, then the arrows' (see HowToPlay.buttonLabels).
+typedef KeyColours = (Color, Color);
 
 /// The sizes of a card's text (see HowToPlay.cardText and HowToPlay.phoneText).
 typedef CardText = ({double name, double button, double line, double lineGap, double buttonRow, double nameY, double nameStep, double besideGap});
@@ -51,7 +56,6 @@ class HowToCard {
 class HowToPlay {
   static const pageNames = ['MOVES', 'MOVES', 'ITEMS', 'ITEMS', 'ARENA', 'ARENA', 'STATIONS', 'STATIONS'];
   static const int maxCards = 4; // never more cards on a page (Task 8.9: more demos at once stuttered in the browser)
-  static const int movesHintPage = 1, hintLinePage = 5, partyLinePage = 4; // the pages with the pause / controls line, the rules line, and 4 PLAYERS' line
 
   // --- Layout (the 1280 x 720 screen) ---
   static const double titleY = 44; // "HOW TO PLAY"...
@@ -60,25 +64,22 @@ class HowToPlay {
   static const double gridTop = 112, gridBottom = 614; // the cards fill this band (2 x 2)...
   static const double gridLeft = 84, gridRight = FighterGame.arenaWidth - 84; // ...between the page arrows
   static const double gap = 18; // between cards
-  static const double bottomLineY = 638; // the page's own line under the grid
   static const double dotsY = 672; // the page dots
   static const double demoStep = 1 / 120; // the demos move in steps this long (a slow frame never makes a fighter skip a move)...
   static const double demoCatchUp = 0.25; // ...catching up at most this much in one frame (a longer stall: they just play on later)
   static const double arrowInset = 34; // the "<" ">" this far in from the screen's edges
   static const double startStagger = 0.27; // each card's demo starts this much later than the one before
 
-  static const String hintLine = 'One clean hit wins the round.   2 Players: best of 3.   1 Player (Survival): beat as many as you can.';
-  static const String partyLine = 'Party: everyone vs everyone, last one standing wins.'; // (Task 10.1)
-
   /// Every card, page by page (the same cards and order as before, at most [maxCards] a page).
   static final List<List<HowToCard>> pages = [
     [
-      HowToCard('Punch', ['One clean hit wins.'], PunchDemo.new, buttons: [Move.attack]),
+      HowToCard('Move', ['Walk left and right.'], MoveDemo.new, buttons: [Move.move]),
+      HowToCard('Punch', ['One clean hit = KO.'], PunchDemo.new, buttons: [Move.attack]),
       HowToCard('Block', ['Stops punches and darts.'], BlockDemo.new, buttons: [Move.block]),
       HowToCard('Jump', ['Jump up through ledges.'], JumpDemo.new, buttons: [Move.jump]),
-      HowToCard('Dash: shove!', ['Works through a shield.'], DashDemo.new, buttons: [Move.dash]),
     ],
     [
+      HowToCard('Dash: shove!', ['Works through a shield.'], DashDemo.new, buttons: [Move.dash]),
       HowToCard('Grab / throw away', ['Walk over items to grab.'], GrabDemo.new, buttons: [Move.throwAway]),
       HowToCard('In the air too', ['Attack, block, grab in the air.'], AirDemo.new, buttons: [Move.jump, Move.attack]),
     ],
@@ -120,11 +121,10 @@ class HowToPlay {
 
   /// With touch only (a phone, where the small text is too small to read): two bigger cards a page, side by side,
   /// their text about twice as big. The same cards in the same order: each page above split in twos ([page]: the page
-  /// it comes from, for its name; [last]: its last part, which shows that page's own line).
-  static final List<({int page, List<HowToCard> cards, bool last})> phonePages = [
+  /// it comes from, for its name).
+  static final List<({int page, List<HowToCard> cards})> phonePages = [
     for (var p = 0; p < pages.length; p++)
-      for (var i = 0; i < pages[p].length; i += phoneCards)
-        (page: p, cards: pages[p].sublist(i, min(i + phoneCards, pages[p].length)), last: i + phoneCards >= pages[p].length),
+      for (var i = 0; i < pages[p].length; i += phoneCards) (page: p, cards: pages[p].sublist(i, min(i + phoneCards, pages[p].length))),
   ];
   static const int phoneCards = 2;
 
@@ -263,7 +263,9 @@ class HowToPlay {
   /// The chips for [moves]: each player's keys, or the controller's buttons when [pad] (one is connected).
   /// Two moves together ("In the air too": jump + attack) show just the first key of each: W + F, Up + ,.
   /// [touch] (the last input was a finger): the phone's touch controls instead ("Stick", "Attack"...).
-  static List<KeyGroup> buttonLabels(List<Move> moves, {required bool pad, bool touch = false}) {
+  /// [keys]: the two key sets' colours (A D W..., then the arrows'): Prism's blue and Ember's orange unless given
+  /// (over a paused PARTY match: the colour of the fighter each set plays, see FighterGame.howToKeyColours).
+  static List<KeyGroup> buttonLabels(List<Move> moves, {required bool pad, bool touch = false, KeyColours keys = playerColours}) {
     List<KeyPart> parts(List<String> Function(Move) keys) => [
           for (var i = 0; i < moves.length; i++) ...[
             if (i > 0) const KeyPart.text('+'),
@@ -272,22 +274,23 @@ class HowToPlay {
         ];
     if (touch) return [(parts((m) => [if (m.touch.isNotEmpty) m.touch else m.label]), FighterGame.white)];
     return pad
-        ? [(parts((m) => [m.pad]), FighterGame.white)]
-        : [(parts((m) => m.p1), FighterGame.blue), (parts((m) => m.p2), FighterGame.orange)];
+        ? [(parts((m) => m.padButtons), FighterGame.white)] // (Dash: Circle and L1, in this controller's names; Move: stick, D-pad)
+        : [(parts((m) => m.p1), keys.$1), (parts((m) => m.p2), keys.$2)];
   }
 
-  /// The line under the moves grid: pause and controls, with their key or button chips.
-  static List<KeyGroup> movesHint({required bool pad, bool touch = false}) => [
-        for (final m in [Move.pause, if (!touch) Move.controls])
-          ([KeyPart.text(m.label), KeyPart(touch ? m.touch : (pad ? m.pad : m.p1.first))], FighterGame.grey),
-      ];
+  /// The two key sets' usual colours: player 1's (Prism's blue) and player 2's (Ember's orange).
+  static const KeyColours playerColours = (FighterGame.blue, FighterGame.orange);
 
-  /// [page]'s name and number at the top ("MOVES  1/8"; on a phone, "MOVES  1/14").
+  /// A key set nobody plays with (over a paused PARTY match).
+  static const Color unusedKeys = FighterGame.grey;
+
+  /// [page]'s name and number at the top ("MOVES  1/8"; on a phone, "MOVES  1/15").
   static String pageTitle(int page, {required bool touch}) =>
       '${pageNames[touch ? phonePages[page].page : page]}  ${page + 1}/${pageCount(touch: touch)}';
 
   /// [touch]: with touch only, the phone's pages ([phonePages]: two bigger cards each).
-  void render(Canvas canvas, int page, {required bool pad, bool touch = false}) {
+  /// [keys]: the key sets' colours (see [buttonLabels]).
+  void render(Canvas canvas, int page, {required bool pad, bool touch = false, KeyColours keys = playerColours}) {
     const cx = FighterGame.arenaWidth / 2;
     _text(canvas, 'HOW TO PLAY', cx, titleY, titleSize, FighterGame.white);
     _text(canvas, pageTitle(page, touch: touch), cx, pageTitleY, 26, FighterGame.grey);
@@ -307,7 +310,7 @@ class HowToPlay {
       var y = demo.bottom + st.nameY;
       if (beside) {
         // The name and its buttons on one row, centred together.
-        final labels = buttonLabels(card.buttons, pad: pad, touch: touch);
+        final labels = buttonLabels(card.buttons, pad: pad, touch: touch, keys: keys);
         final nameW = UiText.paint(st.name, FighterGame.white, title: true).getLineMetrics(card.name).width;
         final left = r.center.dx - nameRowWidth(card, pad: pad, touch: touch, text: st) / 2;
         _text(canvas, card.name, left + nameW / 2, y, st.name, FighterGame.white, bold: true);
@@ -318,7 +321,7 @@ class HowToPlay {
       y += st.nameStep;
       if (withButtons && !beside) {
         y += 3;
-        KeyChips.draw(canvas, buttonLabels(card.buttons, pad: pad, touch: touch), r.center.dx, y, st.button);
+        KeyChips.draw(canvas, buttonLabels(card.buttons, pad: pad, touch: touch, keys: keys), r.center.dx, y, st.button);
         y += st.buttonRow - 3;
       }
       for (final line in lines) {
@@ -326,11 +329,6 @@ class HowToPlay {
         y += st.lineGap;
       }
     }
-    // The page's own line (on a phone, under the last of its parts).
-    final from = touch ? phonePages[page].page : page, lineHere = !touch || phonePages[page].last;
-    if (lineHere && from == movesHintPage) KeyChips.draw(canvas, movesHint(pad: pad, touch: touch), cx, bottomLineY, 17);
-    if (lineHere && from == hintLinePage) _text(canvas, hintLine, cx, bottomLineY, 18, FighterGame.grey);
-    if (lineHere && from == partyLinePage) _text(canvas, partyLine, cx, bottomLineY, 18, FighterGame.grey);
     // The page dots.
     final count = pageCount(touch: touch);
     for (var i = 0; i < count; i++) {
@@ -549,6 +547,23 @@ abstract class CardDemo {
 }
 
 // --- Page 1: moves ---
+
+/// Move: Prism walks right, stops, then walks back left to where it began.
+class MoveDemo extends CardDemo {
+  late Fighter p;
+  @override
+  Rect get view => const Rect.fromLTRB(380, 390, 900, 640);
+  @override
+  double get length => 2.0;
+  @override
+  void setUp() => p = prism(500);
+
+  @override
+  void script(double dt) {
+    if (during(0.15, 0.85)) p.input.right = true;
+    if (during(1.1, 1.8)) p.input.left = true;
+  }
+}
 
 class PunchDemo extends CardDemo {
   late Fighter p, e;

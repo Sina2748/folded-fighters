@@ -12,6 +12,7 @@ import 'package:reflex_fighters/game/arenas.dart';
 import 'package:reflex_fighters/game/fighter_game.dart';
 import 'package:reflex_fighters/game/stations.dart' show Stations;
 import 'package:reflex_fighters/game/match.dart';
+import 'package:reflex_fighters/game/menu_art.dart';
 import 'package:reflex_fighters/game/menu.dart';
 import 'package:reflex_fighters/game/menu_pointer.dart';
 import 'package:reflex_fighters/game/screens.dart';
@@ -296,7 +297,7 @@ void main() {
         expect(g.p1.input.block, isFalse, reason: 'let go');
         if (g.flow.screen == Screen.paused) {
           run(g, ScreenFlow.keyGuardTime + dt);
-          final resume = g.windowPoint(const Offset(640, 254)); // (the RESUME strip, in the window)
+          final resume = g.windowPoint(MenuLayout.pauseStrip(0, g.flow.pauseItems.length).center); // (the RESUME strip, in the window)
           touchDown(g, 7, resume);
           touchUp(g, 7, resume);
           expect(g.flow.screen, Screen.playing);

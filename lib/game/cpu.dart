@@ -112,6 +112,13 @@ class CpuLevel {
   /// From this opponent on, every number is at its [hardest].
   static const int maxOpponent = 10;
 
+  /// 1 PLAYER's first fights of every run (the easy arenas): how often the CPU attacks there, compared with how often
+  /// the same opponent would otherwise (fight 1, 2, 3; from fight 4 on: as always). See [CpuBrain.attackPace].
+  static const List<double> calmFights = [0.4, 0.6, 0.8];
+
+  /// The attack pace for Survival opponent [n] (1, 2, 3 ...): [calmFights] for the first ones, then 1.
+  static double paceFor(int n) => n >= 1 && n <= calmFights.length ? calmFights[n - 1] : 1;
+
   /// The level of Survival opponent [n] (1, 2, 3 ...): small even steps from
   /// [easy] to [hardest], then it stays at [hardest].
   static CpuLevel forOpponent(int n) {
@@ -369,12 +376,39 @@ class CpuBrain {
   double _droneStuckFor = 0; // ...and how long it has pushed sideways without moving
   bool _jumpAttack = false; // it jumped to punch the player from the air (presses attack when the punch would land)
 
-  /// Not attacking yet: too early in the round (see [CpuLevel.firstAttackDelay]).
-  bool get _holdingFire => _roundTime < level.firstAttackDelay;
+  /// How often it attacks, compared with its level's usual (1: as usual; 0.4: 40% as often). Set each round by the
+  /// match (1 PLAYER's first fights: [CpuLevel.paceFor]). It plays as always, but after each attack it waits
+  /// [calmBase] + [calmGap] x (1 / pace - 1) before the next. Moving, jumping, blocking, dodging, picking items up and
+  /// punching drones out of the way are never held back.
+  double attackPace = 1;
+  double _calmLeft = 0; // seconds until it may attack again (see [attackPace])
+
+  /// The wait's two parts (see [attackPace]), tuned so 1 PLAYER's first fights come out near their
+  /// [CpuLevel.calmFights], measured in the simulation of test/cpu_calm_test.dart. (Its attacks come in bursts, so a
+  /// short wait changes little: hence a fixed part as well as one that grows as the pace drops.)
+  static const double calmBase = 0.5, calmGap = 1.3;
+  bool _sawRunning = false; // it ran its chainsaw last frame (a run, once begun, carries on while in reach)
+
+  /// Attacks it has started (punches, jump attacks, shoves, throws, swings, a mine or gasoline put down, a chainsaw
+  /// run, a booth struck), all rounds together (the tests count them).
+  int attacksStarted = 0;
+
+  /// Not attacking yet: too early in the round (see [CpuLevel.firstAttackDelay]), or waiting after its last attack
+  /// (see [attackPace]).
+  bool get _holdingFire => _tooEarly || _calmLeft > 0;
+  bool get _tooEarly => _roundTime < level.firstAttackDelay;
+
+  /// It starts an attack now: counted, and with [attackPace] under 1 the wait before the next one begins.
+  void _attacked() {
+    attacksStarted++;
+    if (attackPace < 1) _calmLeft = calmBase + calmGap * (1 / attackPace - 1);
+  }
 
   /// Forget everything (new round). The fighter's own reset clears its keys.
   void reset() {
     _roundTime = 0;
+    _calmLeft = 0;
+    _sawRunning = false;
     _plan = _Plan.wait;
     _planLeft = 0;
     _thinkLeft = _random.nextDouble() * thinkEvery; // (out of step with the other CPU from the first decision)
@@ -477,6 +511,7 @@ class CpuBrain {
     _goalX = null;
     _dt = dt;
     _enemies = enemies ?? [opponent];
+    if (_calmLeft > 0) _calmLeft = max(0, _calmLeft - dt);
     final started = _moveStarted(me); // (before this frame's keys change: last frame's keys say which way a jump went)
     if (started != null) _record(started);
     me.input.down = false; // held only to get into a station
@@ -522,7 +557,11 @@ class CpuBrain {
               });
     if (!me.holdsJetpack) _burnJet = false;
     if (_burnJet) me.input.attack = true; // (decided every 0.2 s, held every frame)
-    if (me.holdsSaw && _sawInReach(me, opponent)) me.input.attack = true; // runs the chainsaw only when it can cut (saves fuel)
+    // Runs the chainsaw only when it can cut (saves fuel); a new run waits like any attack, one begun carries on.
+    final sawRun = me.holdsSaw && _sawInReach(me, opponent) && (_sawRunning || !_holdingFire);
+    if (sawRun) me.input.attack = true;
+    if (sawRun && !_sawRunning) _attacked();
+    _sawRunning = sawRun;
     guardPits(me); // whatever it decided, never into a pit or onto the player's mine
     guardSpikes(me); // ...and never into a spike wall
     if (_noRepeats(dt, me, opponent)) {
@@ -1208,7 +1247,7 @@ class CpuBrain {
     }
 
     // A drone (not its own) right in front: punch it now, whatever the plan (drones are quick; one hit breaks it).
-    if (me.canAct && !me.isAirborne && !_holdingFire && _droneInReach(me)) {
+    if (me.canAct && !me.isAirborne && !_tooEarly && _droneInReach(me)) {
       _thoughtNow = 'punch drone';
       input.attackPressed = true;
       input.left = input.right = false;
@@ -2179,7 +2218,7 @@ class CpuBrain {
 
   void _decide(Fighter me, Fighter opponent, PlayerInput input, double distance, double? itemX, Map<double, Ledge> ledgeItems) {
     if (_plan == _Plan.backOff || !me.canAct) return; // finish what it's doing first
-    if (_droneInReach(me) && !_holdingFire) {
+    if (_droneInReach(me) && !_tooEarly) {
       input.attackPressed = true; // a drone close in front: punch it (one hit breaks it)
       _plan = _Plan.wait;
       return;
@@ -2189,6 +2228,7 @@ class CpuBrain {
     if (opponent.inStation != null && !_holdingFire) {
       if (distance <= attackRangeFor(me) && canPunchAcross(me, opponent)) {
         input.attackPressed = true; // (the booth takes it: a strike)
+        _attacked();
         _plan = _Plan.wait;
       } else {
         _plan = _Plan.approach;
@@ -2234,6 +2274,7 @@ class CpuBrain {
       final anyHold = fedUp ? _aimHold(me, opponent, anyLevel: true) : null;
       if (anyHold != null) {
         input.attackPressed = true; // held it long enough: the best safe throw, whatever level it comes down on
+        _attacked();
         _holdGoal = anyHold;
         _plan = _Plan.wait;
       } else if (!canThrowBombAt(me, opponent)) {
@@ -2249,6 +2290,7 @@ class CpuBrain {
           _plan = _Plan.approach; // no throw lands near them from here (a ledge in the way, say): get closer
         } else {
           input.attackPressed = true; // starts winding up; it lets go at [hold] (see [_think]), then runs from it (see [_flee])
+          _attacked();
           _holdGoal = hold;
           _plan = _Plan.wait;
         }
@@ -2265,10 +2307,14 @@ class CpuBrain {
       } else if (inFront && !opponent.isBlocking && !_holdingFire) {
         // Throws one dart, at any distance, point-blank too (if the last throw's cooldown is over). Up close
         // (punching range) only when keen, like a punch: at its aggression, each decision.
-        if (distance > attackRangeFor(me) + dartCloseRange || _random.nextDouble() < level.aggression) input.attackPressed = true;
+        if (distance > attackRangeFor(me) + dartCloseRange || _random.nextDouble() < level.aggression) {
+          input.attackPressed = true;
+          _attacked();
+        }
         _plan = _Plan.wait;
       } else if (opponent.isBlocking && !_holdingFire && distance <= attackRangeFor(me) && _random.nextDouble() < level.shoveChance) {
         input.dashPressed = true; // up close against a shield: shove them instead (a dart would only bounce)
+        _attacked();
         _plan = _Plan.wait;
       }
       return;
@@ -2292,8 +2338,11 @@ class CpuBrain {
       } else if (!me.canSetMineHere) {
         _plan = _Plan.backOff; // over the sea, or right by one of its own: it can't go down here, move on first
         _planLeft = tooCloseBackOffTime;
+      } else if (_holdingFire) {
+        _plan = _Plan.wait; // (waiting after its last attack: see [attackPace])
       } else if (comingAtMe || _mineHeld >= mineHoldLimit) {
         input.attackPressed = true; // sets it down at its feet...
+        _attacked();
         _plan = _Plan.backOff; // ...and backs away, out of its own blast
         _planLeft = mineRetreatTime;
       } else {
@@ -2321,8 +2370,11 @@ class CpuBrain {
       final sameLevel = canPunchAcross(me, opponent);
       if ((!sameLevel || distance > gasMaxDistance) && _gasHeld < gasHoldLimit) {
         _plan = _Plan.approach;
+      } else if (_holdingFire) {
+        _plan = _Plan.wait; // (waiting after its last attack: see [attackPace])
       } else {
         input.attackPressed = true; // starts pouring (see the pouring plan above)
+        _attacked();
         _plan = _Plan.backOff;
         _planLeft = GasTrail.pourTime;
       }
@@ -2337,12 +2389,14 @@ class CpuBrain {
     final keenNow = _random.nextDouble() < level.aggression;
     if (_wantsToJumpAttack(me, opponent, distance, keenNow)) {
       input.jumpPressed = true; // up at them; the punch comes in the air (see [_stepJumpAttack])
+      _attacked();
       _jumpAttack = true;
       _plan = _Plan.wait;
       return;
     }
     if (_wantsToShove(me, opponent, distance)) {
       input.dashPressed = true; // dashes the way it faces, into the player: a shove
+      _attacked();
       _plan = _Plan.wait;
       return;
     }
@@ -2362,9 +2416,14 @@ class CpuBrain {
       // (A dash to close in only on its own level: on the way up it would carry it off a ledge, Task 8.8.)
       if (distance > dashDistance && _levelOf(me) == _levelOf(opponent) && _random.nextDouble() < dashChance) input.dashPressed = true;
     } else if (_holdingFire) {
-      _plan = _Plan.wait; // in reach, but too early in the round to attack
+      _plan = _Plan.wait; // in reach, but too early in the round to attack (or waiting after its last attack)
+      if (_calmLeft > 0 && _random.nextDouble() < backOffChance) {
+        _plan = _Plan.backOff; // (waiting: it steps about now and then, as after an attack, rather than standing there)
+        _planLeft = backOffTime;
+      }
     } else {
       input.attackPressed = true;
+      _attacked();
       _plan = _Plan.wait;
       if (_random.nextDouble() < backOffChance) {
         _plan = _Plan.backOff;

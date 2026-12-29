@@ -128,10 +128,13 @@ void main() {
     await ready(game);
     await fight(game);
     await runSaw(game);
-    game.flow.handleKey(FlowKey.controls); // the controls box (frozen)
+    game.flow.handleKey(FlowKey.back); // pause...
+    game.flow.pauseChoice = PauseItem.howToPlay;
+    game.flow.handleKey(FlowKey.choose); // ...and HOW TO PLAY over the frozen match
     game.update(dt);
     expect(looping, isEmpty);
-    game.flow.handleKey(FlowKey.controls);
+    game.flow.handleKey(FlowKey.back); // the pause box
+    game.flow.handleKey(FlowKey.back); // resume
     run(game, 0.1);
     await pumpEventQueue();
     expect(looping, isNotEmpty);
@@ -417,6 +420,33 @@ void main() {
     expect(game.flow.screen, Screen.paused);
     expect(musicOn['music_fight.mp3']!.volume, closeTo(full * Music.dimFactor, 1e-9));
     game.flow.handleKey(FlowKey.back); // resume
+    run(game, Music.dimTime + 0.05);
+    expect(musicOn['music_fight.mp3']!.volume, closeTo(full, 1e-9));
+  });
+
+  testWithGame<FighterGame>('HOW TO PLAY opened from the pause keeps the fight music at the pause\'s 30% until the fight resumes', newGame, (game) async {
+    await ready(game);
+    await fight(game);
+    run(game, 1);
+    await pumpEventQueue();
+    final full = game.sounds.music.volumeOf(MusicTrack.fight);
+    game.flow.handleKey(FlowKey.back); // pause
+    run(game, Music.dimTime + 0.05);
+    final quiet = musicOn['music_fight.mp3']!.volume;
+    expect(quiet, closeTo(full * Music.dimFactor, 1e-9));
+    game.flow.pauseChoice = PauseItem.howToPlay;
+    game.flow.handleKey(FlowKey.choose); // HOW TO PLAY over the frozen match...
+    expect(game.flow.screen, Screen.howToPlay);
+    for (var t = 0.0; t < 3; t += dt) {
+      game.update(dt);
+      expect(musicOn['music_fight.mp3']!.volume, closeTo(quiet, 1e-9), reason: 'turning the pages too');
+      if ((t / dt).round() % 30 == 0) game.flow.handleKey(FlowKey.right);
+    }
+    game.flow.handleKey(FlowKey.back); // ...back to the pause box: still quiet
+    run(game, Music.dimTime + 0.05);
+    expect(game.flow.screen, Screen.paused);
+    expect(musicOn['music_fight.mp3']!.volume, closeTo(quiet, 1e-9));
+    game.flow.handleKey(FlowKey.back); // resume: back up
     run(game, Music.dimTime + 0.05);
     expect(musicOn['music_fight.mp3']!.volume, closeTo(full, 1e-9));
   });

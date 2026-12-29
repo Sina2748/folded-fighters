@@ -513,18 +513,50 @@ void main() {
       expect((game.p1Input.attackPressed, game.p1Input.dashPressed), (false, false));
       expect(game.p1Input.attack, isTrue); // (held, though: it counts as held from now on)
 
-      // The Share button shows the controls box; Share again goes back to the fight.
-      pad
-        ..release(PadButton.circle)
-        ..release(PadButton.square)
-        ..press(PadButton.share);
-      game.update(dt);
-      expect(game.flow.screen, Screen.controls);
-      pad.release(PadButton.share);
-      game.update(dt);
-      pad.press(PadButton.share);
-      game.update(dt);
-      expect(game.flow.screen, Screen.playing);
+    });
+
+    testWithGame<FighterGame>('Share (View, minus) and the touchpad click do nothing in a fight: no box, no pause', newGame, (game) async {
+      await game.ready();
+      final pad = plugIn(game, 1).single;
+      fight(game);
+      for (final button in [PadButton.share, PadButton.touchpad]) {
+        final timeLeft = game.match.roundTimeLeft;
+        pad.press(button);
+        game.update(dt);
+        expect((game.flow.screen, game.flow.frozen), (Screen.playing, false), reason: '$button');
+        pad.release(button);
+        run(game, 0.5);
+        expect(game.match.roundTimeLeft, lessThan(timeLeft), reason: '$button: the fight goes on');
+      }
+    });
+
+    testWithGame<FighterGame>('pause, then HOW TO PLAY with a controller: D-pad down to it, Cross opens the pages, Right turns one, Circle goes back to the pause box on HOW TO PLAY', newGame, (game) async {
+      await game.ready();
+      final pad = plugIn(game, 1).single;
+      fight(game);
+      void tap(int button) {
+        pad.press(button);
+        game.update(dt);
+        pad.release(button);
+        game.update(dt);
+      }
+
+      tap(PadButton.options);
+      expect(game.flow.screen, Screen.paused);
+      for (var i = 0; i < 3; i++) {
+        tap(PadButton.dpadDown);
+      }
+      expect(game.flow.pauseChoice, PauseItem.howToPlay);
+      final timeLeft = game.match.roundTimeLeft;
+      tap(PadButton.cross);
+      expect((game.flow.screen, game.flow.howToOverMatch, game.flow.howToPage), (Screen.howToPlay, true, 0));
+      tap(PadButton.dpadRight);
+      expect(game.flow.howToPage, 1);
+      run(game, 2);
+      expect(game.match.roundTimeLeft, timeLeft); // (frozen behind)
+      tap(PadButton.circle);
+      expect((game.flow.screen, game.flow.pauseChoice), (Screen.paused, PauseItem.howToPlay));
+      expect(game.match.roundTimeLeft, timeLeft);
     });
 
     testWithGame<FighterGame>('a controller press resets the idle timer in a match and on the menus', newGame, (game) async {
@@ -553,15 +585,19 @@ void main() {
       expect(game.flow.idle, greaterThan(1));
     });
 
-    testWithGame<FighterGame>('a controller press keeps the pause box and the Tab box from timing out (60 s), like a key', newGame, (game) async {
+    testWithGame<FighterGame>('a controller press keeps the pause box and HOW TO PLAY over it from timing out (60 s), like a key', newGame, (game) async {
       await game.ready();
       final pad = plugIn(game, 1).single;
       fight(game);
-      for (final (open, keep) in [(PadButton.options, PadButton.dpadDown), (PadButton.share, 6)]) {
-        pad.press(open);
+      for (final (howTo, keep) in [(false, PadButton.dpadDown), (true, 6)]) {
+        pad.press(PadButton.options);
         game.update(dt);
-        pad.release(open);
-        final box = open == PadButton.options ? Screen.paused : Screen.controls;
+        pad.release(PadButton.options);
+        if (howTo) {
+          game.flow.pauseChoice = PauseItem.howToPlay;
+          game.flow.handleKey(FlowKey.choose);
+        }
+        final box = howTo ? Screen.howToPlay : Screen.paused;
         expect(game.flow.screen, box);
         run(game, ScreenFlow.menuIdleTime - 1);
         pad.press(keep); // a press that keeps the box open: the 60 s start again

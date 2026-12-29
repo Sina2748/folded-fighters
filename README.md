@@ -1,6 +1,8 @@
 # Folded Fighters
 
-Folded Fighters was called Reflex Fighters until 25 December 2026, so the repo and the web address still use the old name.
+Folded Fighters was called Reflex Fighters until 25 December 2026. The repository and the web address were renamed to
+folded-fighters later; the Dart package (`reflex_fighters`) and the browser's saved data (`rf_...`) keep the old name,
+so high scores and settings stay.
 
 A quick two-player fighting minigame for event booths, built with Flutter and
 [Flame](https://flame-engine.org) for the Cloud9 × JetBrains "Sky's the Limit"
@@ -8,8 +10,8 @@ hackathon. (Working title.)
 
 ## Play
 
-- **Prod:** https://sina2748.github.io/reflex-fighters/
-- **QA (test build):** https://sina2748.github.io/reflex-fighters/qa/
+- **Prod:** https://sina2748.github.io/folded-fighters/
+- **QA (test build):** https://sina2748.github.io/folded-fighters/qa/
 
 ## Environments
 
@@ -35,7 +37,7 @@ shown in the corner of dev and QA builds.
 
 To show the "King of the Booth" leaderboard on a second screen, open the
 game's address with `?board` at the end (for example
-`https://sina2748.github.io/reflex-fighters/?board`) in a second browser
+`https://sina2748.github.io/folded-fighters/?board`) in a second browser
 window on the same computer and move it to the other monitor. It shows only
 the board, updates by itself and shows what is being played.
 

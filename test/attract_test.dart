@@ -195,12 +195,10 @@ void main() {
       expect(flow.screen, Screen.mainMenu);
     });
 
-    test('Tab, and the keys the game leaves out (M, modifier keys alone: sent as other), leave the demo playing; any other key opens the menu', () {
+    test('the keys the game leaves out (Tab, M, modifier keys alone: sent as other) leave the demo playing; any other key opens the menu', () {
       final flow = setup();
       flow.update(dt);
-      for (final key in [FlowKey.controls, FlowKey.other]) {
-        flow.handleKey(key);
-      }
+      flow.handleKey(FlowKey.other);
       expect(flow.demoRunning, isTrue);
       for (final key in [FlowKey.up, FlowKey.down, FlowKey.left, FlowKey.right, FlowKey.back]) {
         final f = setup();

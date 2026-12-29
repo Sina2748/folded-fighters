@@ -1494,6 +1494,10 @@ class MatchController {
     sawPickup.reset();
     if (mode == GameMode.survival) cpu.level = p1Cpu.level = levelFor(run.opponent);
     if (demo) cpu.level = p1Cpu.level = CpuLevel.demo;
+    // 1 PLAYER's first fights of every run: the CPU attacks less often (CpuLevel.calmFights). Nowhere else, and never
+    // for a CPU playing player 1.
+    cpu.attackPace = mode == GameMode.survival && !demo ? CpuLevel.paceFor(run.opponent) : 1;
+    p1Cpu.attackPace = 1;
     roundTimeLeft = roundTime;
     phase = MatchPhase.countdown;
     phaseTimer = countdownTime;

@@ -244,3 +244,36 @@ Task 6.1 (wall and floor materials, tree, spike wall; arena builder step B part 
   and the figure's and the front arm's shadows by blurring a layer instead of the shape; the shadows look the same.
   After about an hour the new version used 203 MB and the old one 315 MB. Junie reviewed it, found no bugs and pointed
   out a missing test for the figure's and the arm's shadows, which was added. The overnight run is still to come.
+- Repository renamed (7b00a4c): Sina renamed the GitHub repository from reflex-fighters to folded-fighters. The Claude
+  agent pointed the local copy at the new address, changed the README's links and the workflow's comments (the build
+  already takes the web path from the repository's name), and checked after GitHub's build that the game and QA open
+  at the new addresses with none of their files missing (version 0.30.0 on both). The old address now shows "not
+  found", as there is no forwarding repository. The game's code name (reflex_fighters) and saved data (rf_...) keep
+  the old name, so high scores and settings stay.
+- No more CONTROLS box, HOW TO PLAY in the pause box (cead1cb): Sina asked to remove the Tab box. The Claude agent first listed
+  what else Tab and the box did, and asked before going on. It removed the box, its screen and Tab's handling (Tab now
+  does nothing anywhere and the browser's focus stays on the game), and Share / View / minus and the touchpad click (only
+  Esc, Options and the phone's pause button pause). It added a HOW TO PLAY line to the pause box (keys, controller,
+  mouse and finger; hidden with STAFF; it idles back to the title), made the pause card fit five lines on a phone, and
+  showed L1 next to Circle on the Dash card. Junie reviewed the change and found four real problems and two old
+  comments: How to Play never showed how to move, the keyboard help vanished when a controller was plugged in, the key
+  colours could point to the wrong fighter in 4 PLAYERS, and the fight music got louder in HOW TO PLAY during a pause.
+  The Claude agent confirmed and fixed them all, with new tests: a "Move" line on the first page, the labels of the
+  last device used, each key set in its fighter's colour (grey if unused), and the music kept quiet.
+- How to Play without the lines under the cards (1c4b211): Sina asked to remove the small lines under the How to Play cards and
+  show what they said elsewhere. The Claude agent listed the four lines first, then added a MOVE card at the front of
+  the first page (Dash moved to the second; on a phone 15 pages instead of 14), put "One clean hit = KO." on the Punch
+  card, gave each mode its rules on the main menu (checked against the real rules: a draw gives nobody the round, so
+  2 PLAYERS says "First to win 2 rounds."), and added Pause to the first match's key hints: at the end of the row with
+  one player, once between the two rows in 2 PLAYERS (both buttons if the players use different devices), with a
+  clear margin at both screen edges. Tests check that nothing is drawn under the cards and that everything fits.
+- Calmer CPU in 1 PLAYER's first fights (b1843dc): Sina asked for the CPU to attack less in fights 1 to 3 of every run. The Claude
+  agent first explained how the CPU decides to attack and what already grows with the opponent number, then made it
+  wait after every attack (punches, jump attacks, shoves and all items) for 0.5 s + 1.3 s × (1/pace − 1), with the
+  paces 40% / 60% / 80% kept together in CpuLevel.calmFights. It still walks, jumps, blocks, dodges and picks items up
+  meanwhile, and sometimes steps back when close. 2 PLAYERS, PARTY, the title demo and fight 4 on are unchanged, and a
+  new run starts calm again. A simulation of 800 CPU-against-CPU rounds per fight gave attacks per minute of 50.0 → 20.2
+  (40%), 52.0 → 31.3 (60%), 53.4 → 44.5 (83%) and 53.9 → 53.9 in fight 4. Time-outs rose in the simulation (fight 1
+  10.3% → 14.8%, fight 2 12.0% → 16.9%, fight 3 13.0% → 14.4%), and the agent stopped tuning and reported it; Sina
+  played it, found it felt good and kept the values. New tests check the numbers, which modes are calm, and the
+  fights 1 to 4 comparison.
