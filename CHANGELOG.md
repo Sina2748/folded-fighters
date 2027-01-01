@@ -12,6 +12,7 @@ Newest first. See [version.dart](lib/game/version.dart) for how the numbers work
 - In fights 1 to 3 of every run the CPU only punches (no items, stations, shoves or jump attacks), and items come twice as often.
 - Fights 1 to 3 have one station each: a missile station in fight 1, a quadcopter in fight 2 and an air strike in fight 3. Sandcastle Citadel, which has none, is no longer one of these fights.
 - The STAFF panel has a WARM-UP tick box to turn the warm-up off (on by default; BACK TO NORMAL SETTINGS turns it on again). From fight 4 on, and in the other modes, nothing changes.
+- Release PR: #32
 
 ## 0.31.0 (29 Dec 2026)
 - In 1 PLAYER the CPU attacks less often in the first 3 fights of every run, so new players have time to learn: about 40% as often as before in fight 1, 60% in fight 2 and 80% in fight 3 (punches, jump attacks, shoves and items alike), with longer pauses between attacks. It still walks, jumps, blocks and dodges as before. From fight 4 on, and in the other modes, nothing changes.
