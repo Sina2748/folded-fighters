@@ -277,7 +277,7 @@ Task 6.1 (wall and floor materials, tree, spike wall; arena builder step B part 
   10.3% → 14.8%, fight 2 12.0% → 16.9%, fight 3 13.0% → 14.4%), and the agent stopped tuning and reported it; Sina
   played it, found it felt good and kept the values. New tests check the numbers, which modes are calm, and the
   fights 1 to 4 comparison.
-- Easier first fights with a warm-up (COMMIT_ID): play tests with friends showed that new players needed a safe place to
+- Easier first fights with a warm-up (d00bc57): play tests with friends showed that new players needed a safe place to
   try the moves, the weapons and the stations. Sina designed a 30 second WARM-UP at the start of 1 PLAYER's fight 1
   (nobody is really knocked out: they get back up at a safe spot and blink; the CPU only strolls and blocks; items
   come 3 times as often; stations recharge in 3 s), and in fights 1 to 3 a CPU that only punches, items twice as often
