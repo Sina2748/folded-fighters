@@ -37,6 +37,7 @@ MatchController survival(double blockChance, {double reactionTime = 0.05}) {
   final f = fighters();
   final level = CpuLevel(reactionTime: reactionTime, blockChance: blockChance, attackRange: 130 * fighterScale, aggression: 0);
   return MatchController(f.human, f.cpu, cpu: CpuBrain(level, random: Random(1)), levelFor: (_) => level)
+    ..easyFightRules = false // (the CPU as usual: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
     ..start(GameMode.survival);
 }
 
@@ -64,6 +65,7 @@ void main() {
   test('in a Survival match it walks in and wins against a player who does nothing', () {
     final f = fighters(gap: 400);
     final m = MatchController(f.human, f.cpu, cpu: CpuBrain(keen, random: Random(1)), levelFor: (_) => keen)
+      ..easyFightRules = false // (the CPU as usual: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
       ..start(GameMode.survival);
     for (var t = 0.0; t < MatchController.countdownTime + 3 && m.phase != MatchPhase.roundOver; t += dt) {
       m.update(dt);
@@ -163,6 +165,7 @@ void main() {
       for (var seed = 0; seed < 200; seed++) {
         final f = fighters();
         final m = MatchController(f.human, f.cpu, cpu: CpuBrain(level, random: Random(seed)), levelFor: (_) => level)
+          ..easyFightRules = false // (the CPU as usual: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
           ..start(GameMode.survival);
         for (var t = 0.0; t < MatchController.countdownTime + dt; t += dt) {
           m.update(dt);
@@ -338,6 +341,7 @@ void main() {
       final human = Fighter(color: const Color(0xFF000000), input: PlayerInput(), facingRight: true, startPosition: Vector2(300, 600), arena: const ArenaLayout(width: 2400));
       final cpu = Fighter(color: const Color(0xFF000000), input: PlayerInput(), facingRight: false, startPosition: Vector2(900, 600), arena: const ArenaLayout(width: 2400));
       final m = MatchController(human, cpu, random: Random(1), cpu: CpuBrain(calm, random: Random(2)), levelFor: (_) => calm)
+        ..easyFightRules = false // (the CPU as usual: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
         ..start(GameMode.survival);
       for (var t = 0.0; t < MatchController.countdownTime + dt; t += dt) {
         m.update(dt);
@@ -364,6 +368,7 @@ void main() {
     final cpu = Fighter(color: const Color(0xFF000000), input: PlayerInput(), facingRight: false, startPosition: Vector2(1000, 600), arena: const ArenaLayout(width: 2400));
     const level = CpuLevel(reactionTime: 0.05, blockChance: 0, attackRange: 130 * fighterScale, aggression: 0);
     final m = MatchController(human, cpu, random: Random(1), cpu: CpuBrain(level, random: Random(2)), levelFor: (_) => level)
+      ..easyFightRules = false // (the CPU as usual: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
       ..start(GameMode.survival);
     for (var t = 0.0; t < MatchController.countdownTime + dt; t += dt) {
       m.update(dt);

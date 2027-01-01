@@ -33,6 +33,7 @@ MatchController fight(double x1, double x2, {ArenaLayout layout = ArenaLayout.em
       ? MatchController(p1, p2, random: Random(seed))
       : MatchController(p1, p2,
           random: Random(seed), cpu: CpuBrain(cpuLevel, random: Random(seed)), levelFor: (_) => cpuLevel);
+  m.easyFightRules = false; // (the CPU as usual: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
   m.start(cpuLevel == null ? GameMode.twoPlayer : GameMode.survival);
   for (var t = 0.0; t < MatchController.countdownTime + dt; t += dt) {
     m.update(dt);

@@ -24,6 +24,7 @@ Fighter make(double x, {bool facingRight = true}) =>
 /// A 2 PLAYERS match past its countdown (p1 at 300, p2 at [p2x]), nothing dropping; [cpu] plays p2 if given (a Survival match then).
 MatchController setUp({double p2x = 1500, CpuBrain? cpu, CpuLevel Function(int)? levelFor}) {
   final m = MatchController(make(300), make(p2x, facingRight: false), random: Random(3), cpu: cpu, levelFor: levelFor ?? (_) => CpuLevel.forOpponent(1))
+    ..easyFightRules = false // (the CPU as usual: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
     ..start(cpu == null ? GameMode.twoPlayer : GameMode.survival);
   run(m, MatchController.countdownTime + dt);
   for (final item in m.items) {

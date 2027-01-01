@@ -4,10 +4,12 @@ import 'dart:ui';
 import 'package:flame/components.dart';
 import 'package:flame_test/flame_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:reflex_fighters/game/arena.dart' show StationKind;
 import 'package:reflex_fighters/game/arenas.dart';
 import 'package:reflex_fighters/game/bomb.dart';
 import 'package:reflex_fighters/game/controls.dart';
 import 'package:reflex_fighters/game/cpu.dart';
+import 'package:reflex_fighters/game/easy_fights.dart';
 import 'package:reflex_fighters/game/fighter.dart';
 import 'package:reflex_fighters/game/fighter_game.dart';
 import 'package:reflex_fighters/game/gas.dart';
@@ -34,6 +36,7 @@ MatchController rotating({int seed = 1, List<Arena>? arenas}) {
       cpu: CpuBrain(CpuLevel.forOpponent(1), random: Random(seed + 1)),
       p1Cpu: CpuBrain(CpuLevel.forOpponent(1), random: Random(seed + 2)))
     ..arenas = arenas ?? Arenas.playable
+    ..easyFightRules = false // (no warm-up, whose knockouts don't count: these tests lose on purpose; see easy_fights_test.dart)
     ..useArenas();
 }
 
@@ -187,18 +190,22 @@ void main() {
     final n = Arenas.playable.length;
     Arena after(Arena a) => Arenas.playable[(Arenas.playable.indexOf(a) + 1) % n];
 
-    test('the first three opponents fight in the next easy arenas; opponent 4 of the first run is at a random place in the list', () {
+    /// The easy arenas with a station of [kind], in the easy list's order.
+    List<Arena> easyWith(StationKind kind) => [for (final a in Arenas.easy) if (a.layout.stations.any((s) => s.kind == kind)) a];
+
+    test('the first three opponents fight in easy arenas with a missile station, a quadcopter, an air strike; opponent 4 of the first run is at a random place in the list', () {
       expect(easy, 3);
+      final first = [for (final k in EasyFights.stationOrder) easyWith(k).first]; // (the first run: each kind's first)
       final fourths = <Arena?>{};
       for (var seed = 0; seed < 400; seed++) {
         final seen = runArenas(rotating(seed: seed), easy + 1);
-        expect([for (final (a, _) in seen.take(easy)) a], Arenas.easy.take(easy), reason: 'seed $seed');
+        expect([for (final (a, _) in seen.take(easy)) a], first, reason: 'seed $seed');
         fourths.add(seen.last.$1);
       }
       expect(fourths.length, greaterThan(n * 0.8), reason: 'opponent 4 can be almost any arena');
     });
 
-    test('losing early and playing again: each run takes the next three easy arenas (round again at the end); no normal arena used up', () {
+    test('losing early and playing again: each run\'s fight 1 is the next easy arena with a missile station (round again at the end); no normal arena used up', () {
       final m = rotating()..start(GameMode.survival);
       final firsts = <Arena?>[];
       for (var i = 0; i < Arenas.easy.length; i++) {
@@ -206,7 +213,8 @@ void main() {
         lose(m);
         m.restart(); // PLAY AGAIN
       }
-      expect(firsts, [for (var i = 0; i < Arenas.easy.length; i++) Arenas.easy[(i * easy) % Arenas.easy.length]]);
+      final missiles = easyWith(StationKind.missile);
+      expect(firsts, [for (var i = 0; i < Arenas.easy.length; i++) missiles[i % missiles.length]]);
       for (var i = 0; i < easy; i++) {
         nextRound(m);
       }
@@ -367,13 +375,13 @@ void main() {
       game.update(dt);
       final first = game.arena;
       expect(first, game.match.arena);
+      final next = game.match.upcomingArena!; // (opponent 2: an easy arena with a quadcopter station)
+      expect(next, isNot(first));
       game.match.labEndRound(1); // opponent 1 beaten: opponent 2 in the next arena
       for (var t = 0.0; t < 3 && game.match.round < 2; t += dt) {
         game.update(dt);
       }
       game.update(dt);
-      final order = game.match.easyArenas; // (opponents 1-3: the page's shuffled easy ones)
-      final next = order[(order.indexOf(first) + 1) % order.length];
       expect(game.arena, next);
       expect((game.followCamera.worldWidth, game.followCamera.worldHeight), (next.width, next.height));
       expect(game.floorY, next.floorY);

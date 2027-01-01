@@ -60,7 +60,7 @@ CalmStats simulateFight(int opponent, {required bool calm, int rounds = 100, int
     for (var frame = 0; frame < 75 * 60 && m.phase != MatchPhase.roundOver && m.phase != MatchPhase.matchOver; frame++) {
       m.p1Cpu.level = CpuLevel.forOpponent(1); // (the match copies the CPU's level to player 1 each round)
       if (!calm) m.cpu.attackPace = 1;
-      final fighting = m.phase == MatchPhase.fighting;
+      final fighting = m.phase == MatchPhase.fighting && !m.inWarmUp; // (fight 1's warm-up isn't the fight: see easy_fights_test.dart)
       final x = cpu.position.x, wasAir = cpu.isAirborne, attacksWere = m.cpu.attacksStarted;
       m.update(dt);
       if (!fighting) continue;

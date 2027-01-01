@@ -375,6 +375,7 @@ void main() {
       const blocker = CpuLevel(reactionTime: 0.06, blockChance: 1, attackRange: 130, aggression: 0);
       final m = MatchController(make(300), make(700, facingRight: false),
           cpu: CpuBrain(blocker, random: Random(1)), levelFor: (_) => blocker, random: Random(1))
+        ..easyFightRules = false // (the CPU as usual: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
         ..start(GameMode.survival);
       run(m, MatchController.countdownTime + dt);
       m.p1.pickUpDarts();

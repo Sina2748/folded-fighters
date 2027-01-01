@@ -3,15 +3,18 @@ import 'dart:ui';
 
 import 'package:flame/components.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:reflex_fighters/game/arena.dart' show StationKind;
 import 'package:reflex_fighters/game/arenas.dart';
 import 'package:reflex_fighters/game/controls.dart';
 import 'package:reflex_fighters/game/cpu.dart';
+import 'package:reflex_fighters/game/easy_fights.dart';
 import 'package:reflex_fighters/game/fighter.dart';
 import 'package:reflex_fighters/game/match.dart';
 import 'package:reflex_fighters/game/menu.dart';
 
-// 1 PLAYER: the first three fights of every run are in easy arenas (the next three of a list shuffled once, round and
-// round), then the run carries on through the page's shuffled list after the last normal arena played.
+// 1 PLAYER: the first three fights of every run are in easy arenas from a list shuffled once: one with a missile
+// station, one with a quadcopter, one with an air strike (each kind's in turn from run to run), then the run carries on
+// through the page's shuffled list after the last normal arena played.
 
 const dt = 1 / 60;
 const easyCount = MatchController.easyFirstFights;
@@ -36,9 +39,10 @@ void win(MatchController m) {
   }
 }
 
-/// Lost to this opponent: wait for the run-over screen.
+/// Lost to this opponent: wait for the run-over screen. (As the Test Lab ends a round: a knockout in fight 1's warm-up
+/// wouldn't count.)
 void lose(MatchController m) {
-  m.p1.takeHit();
+  m.labEndRound(2);
   for (var t = 0.0; t < 10 && m.phase != MatchPhase.matchOver; t += dt) {
     m.update(dt);
   }
@@ -60,20 +64,43 @@ List<Arena> playRun(MatchController m, int length, {required bool first}) {
   return seen;
 }
 
+/// The easy arenas runs take, one run after another (the rule, spelled out): for each station kind in turn
+/// ([EasyFights.stationOrder]), the next arena of [easy] with one, skipping one with the last pick's song if another
+/// will do.
+List<Arena> Function() easyRuns(List<Arena> easy) {
+  final next = <StationKind, int>{};
+  return () {
+    final run = <Arena>[];
+    for (final kind in EasyFights.stationOrder) {
+      final list = [for (final a in easy) if (a.layout.stations.any((s) => s.kind == kind)) a];
+      final start = next[kind] ?? 0;
+      var pick = start % list.length;
+      for (var i = 0; i < list.length; i++) {
+        final j = (start + i) % list.length;
+        if (run.isEmpty || list[j].themeId != run.last.themeId) {
+          pick = j;
+          break;
+        }
+      }
+      next[kind] = (pick + 1) % list.length;
+      run.add(list[pick]);
+    }
+    return run;
+  };
+}
+
 void main() {
   test('many runs of different lengths: points 1 to 5', () {
     for (final seed in [1, 2, 3, 4]) {
-      final m = game(seed), rng = Random(seed * 7), all = m.arenas, easy = m.easyArenas;
-      var easyAt = 0; // where the next run's easy arenas start
+      final m = game(seed), rng = Random(seed * 7), all = m.arenas, nextEasy = easyRuns(m.easyArenas);
       int? normalAt; // where the next normal arena should be looked for (unknown before the first one)
       for (var r = 0; r < 60; r++) {
         final length = 1 + rng.nextInt(r % 5 == 0 ? 2 * all.length ~/ 3 : 9); // short runs, some long ones
         final seen = playRun(m, length, first: r == 0);
         final why = 'seed $seed, run ${r + 1} ($length fights)';
-        // 1, 2: the first three are the next three easy arenas.
-        final runEasy = [for (var i = 0; i < easyCount; i++) easy[(easyAt + i) % easy.length]];
+        // 1, 2: the first three are the next easy arenas with a missile station, a quadcopter, an air strike.
+        final runEasy = nextEasy();
         expect(seen.take(easyCount), runEasy.take(seen.length), reason: why);
-        easyAt = (easyAt + easyCount) % easy.length;
         if (seen.length <= easyCount) continue; // (no normal arena used up)
         final normal = seen.sublist(easyCount);
         // 4: fights 4 and 5 never repeat one of the run's easy arenas; 3 and 4 never share a song.
@@ -161,80 +188,57 @@ void main() {
     expect(m.arena, next);
   });
 
-  group('the easy fights have no stations', () {
-    final withStations = [for (final a in Arenas.easy) if (a.layout.stations.isNotEmpty) a];
-
-    /// Every item drops with the arena's own weight (not SIMPLE FIGHTS' none).
-    void expectNormalItems(MatchController m, String why) {
+  group('the easy fights keep their stations: one of each kind', () {
+    /// Every item drops [boost] times as often as the arena's own weight.
+    void expectItems(MatchController m, double boost, String why) {
       for (final item in m.items) {
-        expect(item.dropWeight, m.arena!.itemWeight(item.kind), reason: '$why: ${item.kind}');
+        expect(item.dropWeight, closeTo(m.arena!.itemWeight(item.kind) * boost, 1e-9), reason: '$why: ${item.kind}');
       }
       expect([for (final i in m.items) i.dropWeight], contains(greaterThan(0)), reason: '$why: items fall');
     }
 
-    test('1, 2: opponents 1 to 3 in their easy arena without its station; the items fall with their normal weights', () {
-      expect(withStations.length, greaterThanOrEqualTo(10), reason: 'most easy arenas have a station');
-      for (final seed in [1, 2, 3]) {
-        final m = game(seed)..easyArenas = withStations;
-        m.start(GameMode.survival);
-        for (var i = 1; i <= easyCount; i++) {
-          expect(m.arena!.layout.stations, isNotEmpty, reason: 'seed $seed, opponent $i (the arena data keeps it)');
-          expect(m.stations.all, isEmpty, reason: 'seed $seed, opponent $i');
-          expectNormalItems(m, 'seed $seed, opponent $i');
-          win(m);
-        }
-        expect(m.stations.all, hasLength(m.arena!.layout.stations.length), reason: 'seed $seed, opponent 4: stations back');
-        expectNormalItems(m, 'seed $seed, opponent 4');
-      }
+    test('the easy arenas: 11 of the 12 have a station (not Sandcastle Citadel), each kind at least twice', () {
       expect(Arenas.easy.map((a) => a.id), ['dragonwall', 'sandcastle', 'clayarmy', 'whitecaldera', 'forestofcolumns', 'foggate', 'ravensbridge', 'valleyofthemoon', 'ovalplaza', 'sunrisecrater', 'thatchedvalley', 'twelveroads']);
-    });
-
-    test('3: the very same arena right after an easy fight has its station: opponent 4, 2 PLAYERS, PARTY and the demo', () {
-      final a = withStations.first;
-      MatchController afterEasy() {
-        final m = game(4)
-          ..easyArenas = [a]
-          ..arenas = [a]; // (one arena: every fight in it)
-        m.start(GameMode.survival);
-        expect(m.arena, a);
-        expect(m.stations.all, isEmpty);
-        return m;
-      }
-
-      final m = afterEasy();
-      for (var i = 0; i < easyCount; i++) {
-        win(m);
-      }
-      expect(m.arena, a, reason: 'opponent 4 in the same arena (nothing else to go to)');
-      expect(m.stations.all, hasLength(a.layout.stations.length));
-
-      for (final (name, go) in [
-        ('2 PLAYERS', (MatchController m) => m.start(GameMode.twoPlayer)),
-        ('PARTY', (MatchController m) => m.startParty([m.p1, m.p2])),
-        ('the demo', (MatchController m) => m.startDemo()),
-      ]) {
-        final m = afterEasy();
-        lose(m); // lost to opponent 1, in the easy arena without its station
-        m.labGoToTitle();
-        go(m);
-        expect(m.arena, a, reason: name);
-        expect(m.stations.all, hasLength(a.layout.stations.length), reason: '$name: its station is back');
+      expect([for (final a in Arenas.easy) if (a.layout.stations.isEmpty) a.id], ['sandcastle']);
+      for (final kind in EasyFights.stationOrder) {
+        expect([for (final a in Arenas.easy) if (a.layout.stations.any((s) => s.kind == kind)) a], hasLength(greaterThanOrEqualTo(2)), reason: kind.name);
       }
     });
 
-    test('4: in an easy fight the CPU never walks to or waits for a station: it comes for the player and wins the round', () {
+    test('opponents 1 to 3: a missile station, a quadcopter, an air strike, standing in the arena; never Sandcastle Citadel; items 3x in the warm-up, 2x after, as usual from opponent 4', () {
+      for (final seed in [1, 2, 3]) {
+        final m = game(seed);
+        for (var run = 0; run < 8; run++) {
+          run == 0 ? m.start(GameMode.survival) : m.restart();
+          for (var i = 1; i <= easyCount; i++) {
+            final why = 'seed $seed, run ${run + 1}, opponent $i';
+            expect(m.arena!.id, isNot('sandcastle'), reason: why);
+            expect(m.stations.all.map((s) => s.station.kind), contains(EasyFights.stationOrder[i - 1]), reason: why);
+            expect(m.stations.all, hasLength(m.arena!.layout.stations.length), reason: why);
+            expectItems(m, i == 1 ? EasyFights.warmUpItems : EasyFights.easyItems, why);
+            win(m);
+          }
+          expectItems(m, 1, 'seed $seed, opponent 4');
+          lose(m);
+        }
+      }
+    });
+
+    test('in an easy fight the CPU never walks to or waits for a station: it comes for the player and wins the round', () {
+      final withStations = [for (final a in Arenas.easy) if (a.layout.stations.isNotEmpty) a];
       for (final a in withStations.take(6)) {
         final m = game(5)..easyArenas = [a];
         m.start(GameMode.survival);
-        for (var t = 0.0; t < 60 && m.phase != MatchPhase.roundOver && m.phase != MatchPhase.matchOver; t += dt) {
+        for (var t = 0.0; t < 100 && m.phase != MatchPhase.roundOver && m.phase != MatchPhase.matchOver; t += dt) {
           m.update(dt);
           expect(m.p2.inStation, isNull, reason: a.id);
         }
-        expect(m.p1.state, FighterState.defeated, reason: '${a.id}: the CPU fought (player 1 stood still)');
+        expect(m.p1.state, FighterState.defeated, reason: '${a.id}: the CPU fought after the warm-up (player 1 stood still)');
       }
     });
 
-    test('5: a pinned arena keeps its station in the easy fights; SIMPLE FIGHTS as before (no stations, no items)', () {
+    test('a pinned arena keeps its station; SIMPLE FIGHTS as before (no stations, no items)', () {
+      final withStations = [for (final a in Arenas.easy) if (a.layout.stations.isNotEmpty) a];
       final a = withStations.first, m = game(6);
       expect(m.setArena(a), isTrue);
       m.start(GameMode.survival);

@@ -624,6 +624,7 @@ void main() {
 
     test('the CPU backs out of its own blast after setting a mine down', () {
       final m = MatchController(make(300), make(700, facingRight: false), random: Random(1), cpu: CpuBrain(CpuLevel.easy, random: Random(2)))
+        ..easyFightRules = false // (the CPU as usual: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
         ..start(GameMode.survival);
       run(m, MatchController.countdownTime + dt);
       m.p2.pickUpMine();

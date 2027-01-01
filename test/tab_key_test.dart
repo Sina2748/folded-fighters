@@ -30,6 +30,7 @@ void run(FighterGame g, double seconds) {
 void main() {
   testWithGame<FighterGame>('during a fight Tab does nothing: no box, no pause, no move, the round goes on; the game keeps the key', newGame, (g) async {
     await g.ready();
+    g.match.easyFightRules = false; // (no warm-up, whose clock doesn't run: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
     for (final mode in [GameMode.survival, GameMode.twoPlayer]) {
       g.match.labSetCpuFrozen(true); // (nobody plays: nothing may end the round meanwhile)
       g.match.labStartMatch(mode);

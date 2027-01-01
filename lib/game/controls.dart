@@ -12,8 +12,15 @@ class PlayerInput {
   bool right = false;
   bool block = false;
 
-  /// The attack key is held down (the jetpack flies while it is).
-  bool attack = false;
+  /// The attack key is held down (the jetpack flies and the chainsaw runs while it is). (While [waitForLetGo] holds it
+  /// back: false until let go once.)
+  bool get attack => _attack;
+  set attack(bool held) {
+    if (!held) _attackWaits = false;
+    _attack = held && !_attackWaits;
+  }
+
+  bool _attack = false, _attackWaits = false;
   bool attackPressed = false;
   bool dashPressed = false;
   bool jumpPressed = false;
@@ -22,7 +29,14 @@ class PlayerInput {
   bool throwAwayPressed = false;
 
   /// S / Down is held (held 0.2 s in front of a station, it gets you in; inside the missile or air strike station it steers; see stations.dart).
-  bool down = false;
+  /// (While [waitForLetGo] holds it back: false until let go once.)
+  bool get down => _down;
+  set down(bool held) {
+    if (!held) _downWaits = false;
+    _down = held && !_downWaits;
+  }
+
+  bool _down = false, _downWaits = false;
 
   /// W / Up (the jump key) is held (inside the missile or air strike station it steers).
   bool up = false;
@@ -34,6 +48,18 @@ class PlayerInput {
   void clear() {
     left = right = block = attack = attackPressed = dashPressed = jumpPressed = throwAwayPressed = down = up = false;
     stick = null;
+  }
+
+  /// After a reset in the middle of a fight (1 PLAYER's warm-up, see EasyFights): [held] is what the player holds
+  /// now, on any of their keys, controllers or touch buttons. Moving and blocking follow it at once; attack and S /
+  /// Down (which run a chainsaw, fly a jetpack or get into a station) are ignored until let go once, and nothing
+  /// counts as a fresh press.
+  void heldAfterReset(HeldButtons held) {
+    clear();
+    held.writeTo(this);
+    _attackWaits = held.attack;
+    _downWaits = held.down;
+    _attack = _down = false;
   }
 }
 

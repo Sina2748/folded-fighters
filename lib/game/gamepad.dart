@@ -89,6 +89,7 @@ enum PadAction {
   choose, // Cross or Square (menus)
   back, // Circle or Options (menus)
   pause, // Options (in a match)
+  skip, // Share / View / minus: skips 1 PLAYER's warm-up (see EasyFights); nothing else
 }
 
 /// One controller this frame: what it holds, what just went down, and the menu repeats.
@@ -270,6 +271,7 @@ class Gamepads {
       if (pad.button(PadButton.cross) || pad.button(PadButton.square)) PadAction.choose,
       if (pad.button(PadButton.circle) || pad.button(PadButton.options)) PadAction.back,
       if (pad.button(PadButton.options)) PadAction.pause,
+      if (pad.button(PadButton.share)) PadAction.skip,
     };
   }
 

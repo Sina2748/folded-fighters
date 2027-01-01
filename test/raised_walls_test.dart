@@ -331,6 +331,7 @@ void main() {
       const level = CpuLevel(reactionTime: 0.2, blockChance: 0, attackRange: 100, aggression: 1);
       final m = MatchController(make(l, 1450), make(l, 950, facingRight: false), cpu: CpuBrain(level, random: Random(3)), levelFor: (_) => level, random: Random(1))
         ..setArena(a)
+        ..easyFightRules = false // (the CPU as usual: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
         ..start(GameMode.survival);
       run(m, MatchController.countdownTime + dt);
       for (final item in m.items) {

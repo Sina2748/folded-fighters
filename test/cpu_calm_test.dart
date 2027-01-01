@@ -56,7 +56,8 @@ void main() {
     final lines = <String>[];
     for (var n = 1; n <= 4; n++) {
       final before = CalmStats(), after = CalmStats();
-      for (final dice in [1, 2, 3, 4]) {
+      for (var dice = 1; dice <= 6; dice++) {
+        // (6 dice: with no items in these fights (see easy_fights_test.dart) the CPU walks less, so its walking is noisier.)
         before.add(simulateFight(n, calm: false, rounds: 100, dice: dice));
         after.add(simulateFight(n, calm: true, rounds: 100, dice: dice));
       }

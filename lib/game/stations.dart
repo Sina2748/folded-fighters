@@ -362,6 +362,14 @@ class Stations {
   /// The arena's stations, in its layout's order.
   List<StationState> all = const [];
 
+  /// How long a station recharges after use now: [rechargeTime], or shorter in 1 PLAYER's warm-up (the match sets it,
+  /// see EasyFights.warmUpRecharge).
+  double recharge = rechargeTime;
+
+  /// A broken booth is whole again [recharge] after it broke (1 PLAYER's warm-up: the match sets it, see
+  /// EasyFights). False: it stays broken until the next round.
+  bool repairs = false;
+
   /// The arena they are in.
   ArenaLayout layout = ArenaLayout.empty;
 
@@ -691,7 +699,7 @@ class Stations {
     if (f == null) return;
     s.user = null;
     f.leaveStation();
-    s.rechargeLeft = s.broken ? 0 : rechargeTime;
+    s.rechargeLeft = s.broken ? 0 : recharge;
     s.missile = null; // (time up: it's gone, no blast)
     breakDrone(s);
     _clearOut(s);
@@ -708,7 +716,13 @@ class Stations {
     for (final s in all) {
       if (s.broken) {
         s.brokenAge = s.brokenAge! + dt;
-        continue;
+        if (!repairs || s.brokenAge! < recharge) continue;
+        s
+          ..brokenAge = null // (whole again, empty and charged)
+          ..strikes = 0
+          ..sawTouch = null
+          ..rechargeLeft = 0;
+        onReady?.call(s);
       }
       if (s.rechargeLeft > 0) {
         s.rechargeLeft = max(0, s.rechargeLeft - dt);

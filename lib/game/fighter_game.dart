@@ -100,6 +100,8 @@ class FighterGame extends FlameGame with KeyboardEvents {
   static const double arenaLabelGap = 58; // the arena's name sits this far under the banner
   // Once the fight starts, the arena's name moves up under the timer and its score pips, smaller and a bit see-through.
   static const double arenaNameFightY = 152;
+  static const Color warmUpGreen = Color(0xFF8FE3A0); // 1 PLAYER's warm-up: its countdown and label (see EasyFights)
+  static const String warmUpLabel = 'WARM-UP'; // (under its countdown, where "BEATEN: 0" is in the fight)
   static const double arenaNameFightScale = 0.7;
   static const double arenaNameFightOpacity = 0.7;
   static const double arenaNameMoveTime = 0.3; // (it glides up over this long)
@@ -656,6 +658,9 @@ class FighterGame extends FlameGame with KeyboardEvents {
   /// SIMPLE FIGHTS on or off.
   void staffSimpleFights() => _staffChange(flow.staff.toggleSimpleFights, () => flow.staff.simpleFights ? simpleNote : null);
 
+  /// WARM-UP on or off (from the next 1 PLAYER run).
+  void staffWarmUp() => _staffChange(flow.staff.toggleWarmUp);
+
   /// BACK TO TITLE AFTER: the next number of seconds.
   void staffIdle() => _staffChange(flow.staff.nextIdleSeconds);
 
@@ -705,6 +710,7 @@ class FighterGame extends FlameGame with KeyboardEvents {
   void _useStaffSettings() {
     final staff = flow.staff;
     match.partyWins = staff.partyWins;
+    match.warmUpOn = staff.warmUp; // (a run takes it when it starts)
     if (match.simpleFights == staff.simpleFights) return;
     match.simpleFights = staff.simpleFights;
     match.arenas = Arenas.shuffled(Random(), from: staff.simpleFights ? Arenas.easy : null);
@@ -738,6 +744,7 @@ class FighterGame extends FlameGame with KeyboardEvents {
   void _touchToFighters() {
     final shown = touchControlsShown;
     final p1 = match.p1, input = inputs[0];
+    touch.skipShown = shown && canSkipWarmUp;
     if (!shown) {
       if (_touchWasShown) {
         touch.releaseAll();
@@ -789,6 +796,8 @@ class FighterGame extends FlameGame with KeyboardEvents {
           if (touch.action == TouchAction.drop) input.throwAwayPressed = true;
         case TouchTarget.pause:
           flow.handleKey(FlowKey.back); // (as Esc)
+        case TouchTarget.skip:
+          skipWarmUp();
         case TouchTarget.block:
         case TouchTarget.stick:
           break;
@@ -1046,6 +1055,8 @@ class FighterGame extends FlameGame with KeyboardEvents {
   MatchPhase _phaseSeen = MatchPhase.title; // (a round's deciding knockout: fighting -> roundOver)
   int _tickSeen = 0; // the last whole second of the final seconds that ticked
   bool _timerYellow = false; // (its text paint changes only when this does)
+  bool _timerWarmUp = false; // (the same: the warm-up's countdown is green)
+  int _warmUpKosSeen = 0; // (the match's warm-up knockouts the camera has seen)
 
   /// The arena being played (see arenas.dart and [setArena]).
   Arena _arena;
@@ -1106,6 +1117,10 @@ class FighterGame extends FlameGame with KeyboardEvents {
 
   /// The big line in the middle ("ROUND 1", "FIGHT!"...), as drawn now (the tests).
   String get bannerShown => _banner.text;
+
+  /// What the clock at the top and the line under it say now (the tests): "60" and "BEATEN: 0", or in 1 PLAYER's
+  /// warm-up its own countdown and "WARM-UP".
+  (String, String) get clockShown => (_timer.text, _beaten.text);
 
   /// The arena's name line at the start of a round and its flag, as drawn now (the tests).
   (String text, String? flag, double opacity, double size, Offset at) get arenaNameShown =>
@@ -1446,6 +1461,8 @@ class FighterGame extends FlameGame with KeyboardEvents {
         fx.event(CameraEvent.koHit);
       }
       ..onFight = (() => _play(Sfx.fight))
+      ..onGetUp = _heldAfterReset
+      ..onWarmUpOver = (() => match.fighters.forEach(_heldAfterReset))
       ..onCountdownStart = (() => _play(Sfx.ready))
       ..onRoundWon = ((_) {
         if (!match.matchDecided) _play(Sfx.roundWin); // (the round that takes the match: only the match-win sound, round_win.mp3 once)
@@ -1483,6 +1500,7 @@ class FighterGame extends FlameGame with KeyboardEvents {
     _timer = _text(Vector2(arenaWidth / 2, 40), 44, anchor: Anchor.topCenter);
     camera.viewport.add(_ScorePips(this)..position = Vector2(arenaWidth / 2, 116));
     camera.viewport.add(_FirstMatchKeysRows(this));
+    camera.viewport.add(_SkipHintLine(this));
     camera.viewport.add(_ItemArrows(this));
     world.add(_ArenaPieces(this));
     world.add(_HazardPieces(this));
@@ -1728,8 +1746,11 @@ class FighterGame extends FlameGame with KeyboardEvents {
       if (fighting && f.sawCutting && (_clock - _sawCutAt < 0.15 || match.hazards.sawing)) fx.holdTrauma(CameraFx.sawRumble);
       if (playing && fighting && f.sawRunning) rumble.sawRunning(_padsOf(f), cutting: match.sawCuttingSomething(f));
     }
-    // A round's deciding knockout (not a time-out): slow motion towards it, the flash and the dark edge.
-    if (_phaseSeen == MatchPhase.fighting && match.phase == MatchPhase.roundOver) {
+    // A round's deciding knockout (not a time-out): slow motion towards it, the flash and the dark edge. A knockout in
+    // 1 PLAYER's warm-up looks the same, though it doesn't count (see EasyFights).
+    final warmUpKo = match.warmUpKos != _warmUpKosSeen;
+    _warmUpKosSeen = match.warmUpKos;
+    if ((_phaseSeen == MatchPhase.fighting && match.phase == MatchPhase.roundOver) || warmUpKo) {
       final down = fighters.where((f) => f.state == FighterState.defeated).toList();
       if (down.isNotEmpty) {
         fx.slowMotion(down.map((f) => f.body.center).reduce((a, b) => (a + b) / 2));
@@ -2005,22 +2026,27 @@ class FighterGame extends FlameGame with KeyboardEvents {
     _arenaLabel
       ..text = nameShown ? match.arenaLine : ''
       ..flag = Flags.themeFor(match.arena)
-      ..at = Offset(arenaWidth / 2, mix(_banner.position.y + arenaLabelGap, arenaNameFightY))
+      ..at = Offset(arenaWidth / 2, mix(_banner.position.y + arenaLabelGap, arenaNameFightY + (skipHint != null ? skipHintRoom : 0)))
       ..size = mix(1, arenaNameFightScale)
       ..opacity = match.arenaLineOpacity * mix(1, arenaNameFightOpacity);
     // Only the match itself shows the timer and the corner labels.
     final inPlay = !flow.onMenus && !onWinner && !onEntry;
-    _timer.text = inPlay ? match.roundTimeLeft.ceil().toString() : '';
+    // 1 PLAYER's warm-up (EasyFights): its own countdown instead, in green, and "WARM-UP" under it (the round's clock
+    // doesn't run).
+    final warmUp = inPlay && match.inWarmUp;
+    _timer.text = !inPlay ? '' : (warmUp ? match.warmUpLeft.ceil().toString() : match.roundTimeLeft.ceil().toString());
     // The final seconds (Task 9.1): the timer grows at each second and is danger yellow for the first half of it.
-    final finalSecs = inPlay && _finalSeconds;
+    final finalSecs = inPlay && !warmUp && _finalSeconds;
     _timer.scale.setAll(finalSecs ? CameraFx.timerScaleFor(match.roundTimeLeft) : 1);
     final yellow = finalSecs && CameraFx.timerYellowFor(match.roundTimeLeft);
-    if (yellow != _timerYellow) {
+    if (yellow != _timerYellow || warmUp != _timerWarmUp) {
       _timerYellow = yellow;
-      _timer.textRenderer = UiText.paint(44, yellow ? dangerYellow : const Color(0xFFFFFFFF));
+      _timerWarmUp = warmUp;
+      _timer.textRenderer = UiText.paint(44, warmUp ? warmUpGreen : (yellow ? dangerYellow : const Color(0xFFFFFFFF)));
+      _beaten.textRenderer = UiText.paint(26, warmUp ? warmUpGreen : const Color(0xFFFFFFFF));
     }
     final survival = match.mode == GameMode.survival;
-    _beaten.text = inPlay && survival ? 'BEATEN: ${match.run.beaten}' : '';
+    _beaten.text = !inPlay || !survival ? '' : (warmUp ? warmUpLabel : 'BEATEN: ${match.run.beaten}');
 
     // During play: a short name in each corner.
     for (var i = 0; i < _corners.length; i++) {
@@ -2261,6 +2287,8 @@ class FighterGame extends FlameGame with KeyboardEvents {
       if (flow.handleKey(key)) used = true; // the same path as the keys: the guards, the idle timers, "Still there?"
       if (flow.screen != screen) break; // one screen change a frame (Circle and Square together: resume, not resume-and-pause)
     }
+    // Share / View / minus just pressed skips the warm-up (not the press that answered "Still there?" or resumed).
+    if (screen == Screen.playing && flow.screen == Screen.playing && pads.frames.any((f) => f.pressed.contains(PadAction.skip))) skipWarmUp();
     _padsToFighters(pressesCount: !used);
   }
 
@@ -2334,6 +2362,45 @@ class FighterGame extends FlameGame with KeyboardEvents {
     }
   }
 
+  /// The keys that skip 1 PLAYER's warm-up (with a controller's Share / View / minus, and SKIP on a phone).
+  static final skipKeys = {LogicalKeyboardKey.enter, LogicalKeyboardKey.numpadEnter};
+
+  /// 1 PLAYER's warm-up can be skipped now: it is being played (not its countdown, not paused, not "Still there?").
+  bool get canSkipWarmUp => flow.screen == Screen.playing && match.mode == GameMode.survival && match.canSkipWarmUp;
+
+  /// Skip the warm-up (a fresh press of Enter, Share / View / minus or SKIP): it ends at once, as when its time runs
+  /// out. False: nothing to skip now (the press does what it did before).
+  bool skipWarmUp() {
+    if (!canSkipWarmUp) return false;
+    flow.idle = 0; // (a press: playing)
+    return match.skipWarmUp();
+  }
+
+  // --- The "Skip" line under the warm-up's countdown ---
+  static const double skipHintY = 146; // its middle (view px): under "WARM-UP", over the arena's name (moved down meanwhile)
+  static const double skipHintSize = 18; // its text size
+  static const double skipHintRoom = 30; // the arena's name moves down this much while it shows
+  static const String skipWord = 'Skip';
+
+  /// What the "Skip" line says now ("Skip" and the chip of what was pressed last: Enter, or the controller's Share /
+  /// View / minus), or null: not shown (no warm-up to skip, or the phone's buttons show: SKIP is one of them).
+  List<KeyGroup>? get skipHint {
+    if (!canSkipWarmUp || touchControlsShown) return null;
+    final pad = _keysOrPad == InputKind.pad && pads.connected > 0;
+    return [([const KeyPart.text(skipWord), KeyPart(pad ? 'Share' : 'Enter')], warmUpGreen)];
+  }
+
+  /// [f] was reset in the middle of a fight (1 PLAYER's warm-up: they got back up, or it ended): what its player
+  /// holds now, on their keys, controllers and touch buttons, drives it again at once (the reset let go of it all),
+  /// but attack and S / Down only after a new press (see PlayerInput.heldAfterReset).
+  void _heldAfterReset(Fighter f) {
+    if (match.isCpu(f)) return; // (the CPU presses its own buttons)
+    final player = match.all.indexOf(f) + 1;
+    if (player < 1 || player > inputs.length) return;
+    final keys = _keysOf(player)?.heldFrom(_keysHeld) ?? HeldButtons.none;
+    f.input.heldAfterReset(keys | Gamepads.heldOf(_padFramesOf(player)) | (player == 1 ? _touchHeld : HeldButtons.none));
+  }
+
   /// On the title, any key opens the menu: but M (sound), Tab (it does nothing anywhere), and modifier keys on their own. (The Test Lab's keys
   /// are taken before this.)
   static bool opensMenuFromTitle(LogicalKeyboardKey k) => !{
@@ -2384,6 +2451,7 @@ class FighterGame extends FlameGame with KeyboardEvents {
         flow.handleKey(FlowKey.choose); // any key opens the menu (but M, Tab and modifier keys alone)
         return KeyEventResult.handled;
       }
+      if (skipKeys.contains(event.logicalKey) && skipWarmUp()) return KeyEventResult.handled; // (a new press: not a key held)
       if (flow.handleKey(ScreenFlow.keyFor(event.logicalKey))) {
         // A key for the screens (pause, a menu choice...). If it just resumed the match, the
         // fighters catch up with the keys held now, but it doesn't count as a press for them.
@@ -3809,6 +3877,18 @@ class _FirstMatchKeysRows extends PositionComponent {
   }
 }
 
+/// The "Skip" line under the warm-up's countdown (see FighterGame.skipHint).
+class _SkipHintLine extends PositionComponent {
+  _SkipHintLine(this.game);
+  final FighterGame game;
+
+  @override
+  void render(Canvas canvas) {
+    final hint = game.skipHint;
+    if (hint != null) KeyChips.draw(canvas, hint, FighterGame.arenaWidth / 2, FighterGame.skipHintY, FighterGame.skipHintSize);
+  }
+}
+
 class _ScorePips extends PositionComponent {
   _ScorePips(this.game);
   final FighterGame game;
@@ -4284,7 +4364,7 @@ class _StationBooths extends PositionComponent {
       if (recharging) {
         canvas.restore();
         final c = Offset(r.center.dx, r.top - FighterGame.rechargeRingAbove); // (above the head of someone standing in front)
-        drawRechargeRing(canvas, c, s.rechargeLeft / Stations.rechargeTime);
+        drawRechargeRing(canvas, c, (s.rechargeLeft / stations.recharge).clamp(0.0, 1.0));
         _number.render(canvas, '${s.rechargeLeft.ceil()}', Vector2(c.dx, c.dy), anchor: Anchor.center);
       }
       if (s.inUse) {

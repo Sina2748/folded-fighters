@@ -469,6 +469,7 @@ void main() {
     test('in Survival, losing to a pit ends the run like losing to a punch', () {
       final m = MatchController(make(leftPit.right + 60, null), make(Arena.desk.p2StartX, null, facingRight: false),
           random: Random(1), cpu: CpuBrain(const CpuLevel(reactionTime: 1, blockChance: 0, attackRange: 50, aggression: 0)))
+        ..easyFightRules = false // (the CPU as usual: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
         ..start(GameMode.survival);
       for (var t = 0.0; t < 6 && m.phase != MatchPhase.matchOver; t += dt) {
         if (m.phase == MatchPhase.fighting) m.p1.input.left = true;

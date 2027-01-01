@@ -571,6 +571,7 @@ void main() {
     MatchController withGrenade(double humanX, double cpuX, CpuLevel level, {int seed = 1}) {
       final m = MatchController(make(humanX), make(cpuX, facingRight: false),
           cpu: CpuBrain(level, random: Random(seed)), levelFor: (_) => level, random: Random(seed))
+        ..easyFightRules = false // (the CPU as usual: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
         ..start(GameMode.survival);
       run(m, MatchController.countdownTime + dt);
       for (final item in m.items) {
@@ -686,6 +687,7 @@ void main() {
     test('in a Survival match it picks up a grenade, throws it and runs from it', () {
       final m = MatchController(make(200), make(700, facingRight: false),
           cpu: CpuBrain(keen, random: Random(1)), levelFor: (_) => keen, random: Random(1))
+        ..easyFightRules = false // (the CPU as usual: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
         ..start(GameMode.survival);
       run(m, MatchController.countdownTime + dt);
       drop(m.bombPickup, 900);

@@ -11,7 +11,7 @@ import 'controls.dart' show HeldButtons;
 // phone). The widget only draws and passes the pointers on; the game reads [held] and [takePresses].
 
 /// What a finger can be on.
-enum TouchTarget { stick, attack, jump, block, dash, action, pause }
+enum TouchTarget { stick, attack, jump, block, dash, action, pause, skip }
 
 /// The one button that comes and goes above the stick.
 enum TouchAction { none, getIn, drop }
@@ -28,6 +28,15 @@ class TouchLayout {
     action = stickRest + const Offset(0, -(stickBase / 2 + gap + actionSize / 2)); // 10 above the stick
     final p = pauseUnder ?? pauseSpot(screen);
     pause = Offset(max(left + pauseSize / 2 + 8, p.dx), max(safe.top + pauseSize / 2 + 8, p.dy));
+    final k = skipSpot(screen);
+    skip = Offset(min(right - skipWidth / 2 - 8, k.dx + skipWidth / 2), max(safe.top + skipHeight / 2 + 8, k.dy));
+  }
+
+  /// Where SKIP's left edge and middle go (1 PLAYER's warm-up, see EasyFights): right of the clock, the view point
+  /// ([skipViewX], [skipViewY]) on a [screen] of this size (worked out as [pauseSpot]).
+  static Offset skipSpot(Size screen) {
+    final scale = min(screen.width / 1280, screen.height / 720);
+    return Offset(screen.width / 2 + (skipViewX - 640) * scale, screen.height / 2 + (skipViewY - 360) * scale);
   }
 
   /// Where PAUSE goes: under the PRISM label, the view point (70, 118) on a [screen] of this size (the 1280 x 720 view
@@ -44,13 +53,15 @@ class TouchLayout {
   static const double buttonEdge = 16, gap = 10, dashIn = 87; // from the safe edges; between buttons; DASH further in (from JUMP)
   static const double actionSize = 70, pillHeight = 64, pillWidth = 150; // DROP (round) or GET IN (a pill)
   static const double pauseSize = 50;
+  static const double skipWidth = 96, skipHeight = 48; // SKIP (a pill), in the warm-up only...
+  static const double skipViewX = 706, skipViewY = 64; // ...its left edge and middle in the 1280 x 720 view: right of the clock
   static const double hitMargin = 8; // each button's touch area is this much bigger than its drawing
   static const double stickZoneWidth = 0.4, stickZoneTop = 0.25, backSwipeEdge = 20; // where a finger starts the stick
   static const double deadZone = 0.25; // the stick must be pushed past this much of its reach
 
   final Size screen;
   final EdgeInsets safe;
-  late final Offset stickRest, attack, jump, block, dash, action, pause;
+  late final Offset stickRest, attack, jump, block, dash, action, pause, skip;
 
   /// Each right-hand button's centre and drawn radius.
   Map<TouchTarget, (Offset, double)> get buttons => {
@@ -84,10 +95,15 @@ class TouchLayout {
   bool inStickZone(Offset at) => at.dx < screen.width * stickZoneWidth && at.dy > screen.height * stickZoneTop && at.dx > backSwipeEdge;
 
   bool onPause(Offset at) => (at - pause).distance <= pauseSize / 2 + hitMargin;
+
+  /// SKIP's pill.
+  Rect get skipRect => Rect.fromCenter(center: skip, width: skipWidth, height: skipHeight);
+  bool onSkip(Offset at) => skipRect.inflate(hitMargin).contains(at);
   bool onAction(Offset at, TouchAction a) => a != TouchAction.none && actionRect(a).inflate(hitMargin).contains(at);
 
-  /// Every drawn control's rectangle (the tests: none overlap, all inside the safe area).
-  Map<String, Rect> drawnRects(TouchAction a) => {
+  /// Every drawn control's rectangle (the tests: none overlap, all inside the safe area). [skipShown]: SKIP too.
+  Map<String, Rect> drawnRects(TouchAction a, {bool skipShown = false}) => {
+        if (skipShown) 'skip': skipRect,
         'stick': Rect.fromCircle(center: stickRest, radius: stickBase / 2),
         for (final MapEntry(key: t, value: (c, r)) in buttons.entries) t.name: Rect.fromCircle(center: c, radius: r),
         if (a != TouchAction.none) 'action': actionRect(a),
@@ -108,6 +124,9 @@ class TouchControls {
   /// The action button showing now (set by the game every frame).
   TouchAction action = TouchAction.none;
 
+  /// SKIP shows now (1 PLAYER's warm-up; set by the game every frame).
+  bool skipShown = false;
+
   /// Something is being touched (held buttons or the stick count as activity: no "Still there?").
   bool get active => _fingers.isNotEmpty;
 
@@ -120,6 +139,8 @@ class TouchControls {
     TouchTarget? t;
     if (l.onPause(at)) {
       t = TouchTarget.pause;
+    } else if (skipShown && l.onSkip(at)) {
+      t = TouchTarget.skip;
     } else if (l.onAction(at, action)) {
       t = TouchTarget.action;
     } else if (l.buttonAt(at) case final b?) {
@@ -154,7 +175,7 @@ class TouchControls {
       stick = d > 1 ? v / d : v;
       return;
     }
-    if (t == TouchTarget.pause || t == TouchTarget.action) return;
+    if (t == TouchTarget.pause || t == TouchTarget.action || t == TouchTarget.skip) return;
     final now = l.buttonAt(at);
     if (now == t) return;
     if (now == null) {
@@ -203,7 +224,7 @@ class TouchControls {
   Offset get stationStick => stick.distance > TouchLayout.deadZone ? stick : Offset.zero;
 
   /// The fresh presses since the last call (each counts once): ATTACK, JUMP, DASH, the action button (DROP: one S
-  /// press), PAUSE.
+  /// press), PAUSE, SKIP.
   Set<TouchTarget> takePresses() {
     final out = Set.of(_fresh);
     _fresh.clear();

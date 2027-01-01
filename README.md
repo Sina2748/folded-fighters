@@ -43,7 +43,8 @@ the board, updates by itself and shows what is being played.
 
 Staff options: click the small STAFF button on the main menu (mouse only). It
 opens the leaderboard window, hides menu lines, makes fights simple for new
-players, and clears the scores. The choices are kept in that browser.
+players, turns 1 PLAYER's 30 second WARM-UP on or off (on by default; from the
+next run), and clears the scores. The choices are kept in that browser.
 
 ## Run locally
 

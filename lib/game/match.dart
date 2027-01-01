@@ -8,6 +8,7 @@ import 'arenas.dart';
 import 'bomb.dart';
 import 'cpu.dart';
 import 'dart.dart';
+import 'easy_fights.dart';
 import 'fighter.dart';
 import 'gas.dart';
 import 'hazards.dart';
@@ -54,7 +55,7 @@ class MatchController {
       ..random = _rng // (an air strike's missiles scatter round its bullseye with the match's dice, Task 10.4)
       ..isCpu = isCpu // (CPUs never get out early)
       ..onBoothKo = (f, _) {
-        if (f.state == FighterState.defeated) return;
+        if (!f.canBeHit) return;
         f.takeHit(cause: KoCause.booth); // the booth broke with them inside (nobody in particular did it)
         hitStopLeft = hitStopTime;
         onHit?.call(f);
@@ -185,13 +186,52 @@ class MatchController {
   bool get _wantSimple => simpleFights && pinnedArena == null;
   bool _arenaSimple = false;
 
-  /// The same for the stations alone: none with SIMPLE FIGHTS, nor in 1 PLAYER's easy fights (opponents 1 to
-  /// [easyFirstFights]: the items fall as usual there). Never in a pinned arena.
-  bool get _wantNoStations => _wantSimple || (_easyFightNow && pinnedArena == null);
+  /// The same for the stations alone: none with SIMPLE FIGHTS (1 PLAYER's easy fights keep theirs: see EasyFights).
+  /// Never in a pinned arena.
+  bool get _wantNoStations => _wantSimple;
   bool _arenaNoStations = false;
 
-  /// The round about to start is one of 1 PLAYER's easy fights (set by [arenaForRound]).
-  bool _easyFightNow = false;
+  /// The staff panel's WARM-UP: 1 PLAYER's fight 1 starts with a warm-up (see EasyFights). Each run takes it as it is
+  /// when the run starts (never a change in the middle of one).
+  bool warmUpOn = true;
+  bool _runWarmUp = true;
+
+  /// The warm-up was finished or skipped since 1 PLAYER was chosen on the main menu: runs started again from here
+  /// (START AGAIN, the pause box's RESTART) begin with the real fight 1. Back to the main menu or the title (the
+  /// player or the idle timer), or a new choice on the menu: false again. Never saved.
+  bool get warmUpDone => _warmUpDone;
+  bool _warmUpDone = false;
+
+  /// 1 PLAYER, one of the first [easyFirstFights] opponents of the run (not the demo): the CPU only punches and items
+  /// come more often (see EasyFights); fight 1 may start with a warm-up ([warmUpLeft]; not again once done, [warmUpDone]). In any arena, pinned too.
+  bool get easyFight => easyFightRules && mode == GameMode.survival && !demo && run.opponent <= easyFirstFights;
+
+  /// Off: 1 PLAYER's first fights play as any other (no warm-up, the CPU as usual, the usual items). Only the tests turn
+  /// it off, where a Survival match is just a quick way to get a CPU opponent. (Their arenas stay as they are.)
+  bool easyFightRules = true;
+
+  /// Seconds of fight 1's warm-up still to go (0: none, or it's over). Set at the start of the round: through its
+  /// countdown it says "WARM-UP!", then the fight runs without its clock and nobody can be knocked out for real.
+  double warmUpLeft = 0;
+
+  /// Is the warm-up on now (its countdown, or the warm-up itself)?
+  bool get inWarmUp => warmUpLeft > 0;
+
+  /// The warm-up's knockouts so far (none of them counts), all runs together (the game flashes at each; the tests).
+  int warmUpKos = 0;
+
+  /// Each fighter knocked out in the warm-up, and the seconds until they get back up.
+  final _gettingUp = <Fighter, double>{};
+
+  /// Called when a fighter knocked out in the warm-up is back up ([Fighter.getUpAt]), and when the warm-up is over
+  /// (everyone back at their starts, just before "FIGHT!").
+  void Function(Fighter f)? onGetUp;
+  void Function()? onWarmUpOver;
+
+  /// How often the items come now, compared with the arena's usual: [EasyFights.warmUpItems] in the warm-up,
+  /// [EasyFights.easyItems] in the rest of 1 PLAYER's easy fights, 1 otherwise.
+  double get itemBoost => _itemBoost;
+  double _itemBoost = 1;
 
   /// Where 2 PLAYERS is in [arenas]: each round is in the next one, wrapping
   /// round at the end. It carries on from match to match until the page is
@@ -206,8 +246,10 @@ class MatchController {
   /// page opens. Each run takes the next [easyFirstFights] of them, and the list goes round. Unset (tests): Arenas.easy.
   List<Arena> easyArenas = Arenas.easy;
 
-  /// Where the next run's easy arenas start in [easyArenas].
+  /// Where the next run's easy arenas start in [easyArenas] (when they have no stations of [EasyFights.stationOrder]'s
+  /// kinds, as in some tests), and where the next run's arena of each station kind is among those with one.
   int _easyNext = 0;
+  final _easyNextOf = <StationKind, int>{};
 
   /// 1 PLAYER: where the next normal arena (opponent 4 on) is in [arenas]: just after the last normal one played, so
   /// each run carries on from there (a run that ends in its easy fights uses none up). -1: no run yet since the page
@@ -264,15 +306,14 @@ class MatchController {
   /// of [arenas] in their order (the page's shuffle) and round again, however many there are:
   /// 2 PLAYERS: the first round in a random arena, then each round in the next
   /// one (carrying on across matches).
-  /// Survival (1 PLAYER): opponents 1 to [easyFirstFights] in the next easy arenas ([easyArenas], round and round from
-  /// run to run; set up without their stations, see [_wantNoStations]), then each opponent in the next arena of [arenas], carrying on after the last one an earlier run
+  /// Survival (1 PLAYER): opponents 1 to [easyFirstFights] in easy arenas ([easyArenas]) with one station of each kind,
+  /// in [EasyFights.stationOrder] (each kind's arenas in turn from run to run, see [_startRunPlan]), then each opponent in the next arena of [arenas], carrying on after the last one an earlier run
   /// played there (the first run from a random place). Opponents 4 and 5 never repeat one of the run's easy arenas,
   /// and opponent 4 never has opponent 3's song (both skip to the next). With SIMPLE FIGHTS on, [arenas] is the easy
   /// list and every opponent goes through it the same way, with no easy fights first. See [_survivalArena].
   /// The demo: the first round in a random arena, then each round in the next one (across its matches too).
   /// Called once at the start of each round.
   Arena? arenaForRound() {
-    _easyFightNow = false;
     if (pinnedArena != null) return pinnedArena;
     if (!arenasRotate) return null;
     final all = arenas;
@@ -285,7 +326,6 @@ class MatchController {
       final n = run.opponent, a = _survivalArena(n, played: n - 1);
       final next = _runPlanNext[n - 1];
       if (next != null) _normalNext = next; // (a normal arena played: the next run carries on after it)
-      _easyFightNow = next == null; // (an easy fight: no stations)
       return a;
     }
     // 2 PLAYERS: the very first round a random arena, then every round the next one.
@@ -314,8 +354,8 @@ class MatchController {
   /// The title demo: its name shows only in the first this-long of the countdown, as before (its corner says the rest).
   static const double demoArenaNameTime = 1.5;
 
-  /// Seconds of fighting so far this round (0 before the fight starts).
-  double get fightAge => phase == MatchPhase.fighting ? roundTime - roundTimeLeft : 0;
+  /// Seconds of fighting so far this round (0 before the fight starts; in the warm-up, seconds of it so far).
+  double get fightAge => phase != MatchPhase.fighting ? 0 : (warmUpLeft > 0 ? EasyFights.warmUpTime - warmUpLeft : roundTime - roundTimeLeft);
 
   /// How visible the arena's name is now, 0 to 1: 1 through the countdown and the first [arenaNameTime] of the fight,
   /// then fading to 0 over [arenaNameFadeTime].
@@ -337,10 +377,35 @@ class MatchController {
     if (_normalNext < 0) _normalNext = _rng.nextInt(arenas.length); // (the first run since the page opened)
     _cursor = _normalNext % arenas.length;
     final easy = easyArenas, count = simpleFights || easy.isEmpty ? 0 : easyFirstFights;
-    _runEasy = [for (var i = 0; i < count; i++) easy[(_easyNext + i) % easy.length]];
-    if (easy.isNotEmpty) _easyNext = (_easyNext + count) % easy.length;
+    _runEasy = [];
+    for (var i = 0; i < count; i++) {
+      _runEasy.add(_nextEasy(i < EasyFights.stationOrder.length ? EasyFights.stationOrder[i] : null, after: _runEasy.lastOrNull));
+    }
     _planArenas = arenas;
     _planSimple = simpleFights;
+  }
+
+  /// The next easy arena for a run: the next one in [easyArenas] with a station of [kind] (each kind's in turn from run
+  /// to run), not one with [after]'s song if another will do. None has one (some tests' lists): the next easy arena.
+  Arena _nextEasy(StationKind? kind, {Arena? after}) {
+    final easy = easyArenas;
+    final withKind = [for (final a in easy) if (kind != null && a.layout.stations.any((s) => s.kind == kind)) a];
+    if (withKind.isEmpty) {
+      final a = easy[_easyNext % easy.length];
+      _easyNext = (_easyNext + 1) % easy.length;
+      return a;
+    }
+    final start = _easyNextOf[kind!] ?? 0;
+    var pick = start % withKind.length;
+    for (var i = 0; i < withKind.length; i++) {
+      final j = (start + i) % withKind.length;
+      if (after == null || withKind[j].themeId != after.themeId) {
+        pick = j;
+        break;
+      }
+    }
+    _easyNextOf[kind] = (pick + 1) % withKind.length;
+    return withKind[pick];
   }
 
   /// 1 PLAYER: opponent [n]'s arena in this run, planning on as far as needed; the first [played] are played already
@@ -405,7 +470,7 @@ class MatchController {
     stations.useLayout(noStations ? a.layout.withoutStations() : a.layout);
     for (final item in [...items, if (!fanItemOn) fanPickup]) {
       item
-        ..dropWeight = simple ? 0 : a.itemWeight(item.kind)
+        ..dropWeight = (simple ? 0 : a.itemWeight(item.kind)) * _itemBoost
         ..reset();
     }
     bomb = null;
@@ -652,7 +717,7 @@ class MatchController {
       case MatchPhase.title:
         return ''; // the game draws its own title screen
       case MatchPhase.countdown:
-        if (phaseTimer <= countdownTime / 2) return 'FIGHT!';
+        if (phaseTimer <= countdownTime / 2) return warmUpLeft > 0 ? 'WARM-UP!' : 'FIGHT!';
         return survival ? 'OPPONENT ${run.opponent}' : 'ROUND $round';
       case MatchPhase.fighting:
         return '';
@@ -834,12 +899,148 @@ class MatchController {
     _missileBlasts();
     _strikeBlasts();
 
+    if (warmUpLeft > 0) return _warmUp(dt); // (the warm-up: no knockout counts, and the clock doesn't run)
     if (roundOverIfDecided()) return;
 
     roundTimeLeft -= dt;
     if (roundTimeLeft <= 0) {
       roundTimeLeft = 0;
       _endRound(0);
+    }
+  }
+
+  /// Fight 1's warm-up, each frame of it (see EasyFights): whoever is knocked out gets back up [EasyFights.getUpTime]
+  /// later, at a safe spot; at the end, [_endWarmUp].
+  void _warmUp(double dt) {
+    for (final f in fighters) {
+      if (f.state != FighterState.defeated || _gettingUp.containsKey(f)) continue;
+      _gettingUp[f] = EasyFights.getUpTime; // (the knockout looked and sounded as usual; it doesn't count)
+      warmUpKos++;
+    }
+    for (final f in [..._gettingUp.keys]) {
+      final left = _gettingUp[f]! - dt;
+      if (left > 0) {
+        _gettingUp[f] = left;
+        continue;
+      }
+      _gettingUp.remove(f);
+      final (x, height) = safeSpotFor(f);
+      f.getUpAt(x, height: height);
+      onGetUp?.call(f);
+    }
+    warmUpLeft -= dt;
+    if (warmUpLeft <= 0) _endWarmUp();
+  }
+
+  /// Where [f] gets back up in the warm-up: at its own start, unless another fighter is within
+  /// [EasyFights.getUpKeepAway] of it; then the safe spot furthest from them (the starts, or the floor at a tenth, two
+  /// tenths... across). Safe: no pit or sea under it, outside every mine's trigger area and away from gasoline (lit or
+  /// not) by the margins in EasyFights. No safe spot at all: the best spot without a pit or sea, and the mines and
+  /// gasoline in the way there are cleared. As (x, height above the floor).
+  (double, double) safeSpotFor(Fighter f) {
+    final layout = f.arena;
+    final others = [for (final g in fighters) if (!identical(g, f) && !g.isOut) g.position.x];
+    final spots = <(double, double)>[
+      (f.startX, f.startHeight),
+      for (final g in fighters) if (!identical(g, f)) (g.startX, g.startHeight),
+      for (var i = 1; i <= 9; i++) (layout.minX + (layout.maxX - layout.minX) * i / 10, 0.0),
+    ];
+    const keep = EasyFights.getUpHazardKeep;
+    final mineKeep = Mine.triggerHalfWidth(f) + EasyFights.getUpMineKeep;
+    bool overWater(double x) =>
+        layout.pits.any((p) => x > p.left - keep && x < p.right + keep) || layout.sea.any((w) => x > w.left - keep && x < w.right + keep);
+    bool mineNear(Mine m, double x) => (m.x - x).abs() < mineKeep;
+    bool gasNear(GasTrail t, double x) => t.segments.any((s) => x > s.left - keep && x < s.right + keep);
+    bool safe(double x) => !overWater(x) && !mines.any((m) => mineNear(m, x)) && !trails.any((t) => gasNear(t, x));
+    double room(double x) => others.isEmpty ? double.infinity : others.map((o) => (o - x).abs()).reduce(min);
+    (double, double) furthest(List<(double, double)> from) => from.reduce((a, b) => room(b.$1) > room(a.$1) ? b : a);
+    final own = spots.first;
+    if (safe(own.$1) && room(own.$1) >= EasyFights.getUpKeepAway) return own;
+    final ok = [for (final s in spots) if (safe(s.$1)) s];
+    if (ok.isNotEmpty) return furthest(ok);
+    // Nowhere safe: clear what is in the way.
+    final dry = [for (final s in spots) if (!overWater(s.$1)) s];
+    final at = dry.isEmpty ? own : furthest(dry);
+    final mined = mines.where((m) => mineNear(m, at.$1)).toList();
+    if (mined.isNotEmpty) {
+      mines.removeWhere(mined.contains);
+      _syncOwnMines();
+    }
+    for (final t in trails.where((t) => gasNear(t, at.$1)).toList()) {
+      if (t.pouring) t.owner.emptyGasCan(); // (its pourer's can is empty: nothing left to pour into)
+      trails.remove(t);
+    }
+    return at;
+  }
+
+  /// The warm-up can be skipped now: fight 1's warm-up is being played (not its countdown; the game also checks the
+  /// screen: not paused, not "Still there?").
+  bool get canSkipWarmUp => inWarmUp && phase == MatchPhase.fighting && !demo;
+
+  /// The player skips the warm-up (Enter, Share / View / minus, or SKIP on a phone): it ends at once, exactly as when
+  /// its time runs out ([_endWarmUp]). False: nothing to skip now.
+  bool skipWarmUp() {
+    if (!canSkipWarmUp) return false;
+    _endWarmUp();
+    return true;
+  }
+
+  /// The warm-up is over: everyone out of the stations and back at their starts, standing, still holding what they
+  /// hold; no mines, gasoline, fire or anything flying; the booths and walls whole, empty and charged. Then "FIGHT!"
+  /// (the end of a countdown) and the full round's time.
+  void _endWarmUp() {
+    warmUpLeft = 0;
+    _warmUpDone = true; // (the next runs started again leave it out)
+    _gettingUp.clear();
+    roundsStarted++; // (the game snaps its camera back to the starts and clears what's left of the warm-up)
+    hitStopLeft = 0;
+    stations
+      ..recharge = Stations.rechargeTime
+      ..repairs = false;
+    hazards.startRound();
+    stations.startRound();
+    for (final f in fighters) {
+      f.backToStart();
+    }
+    hazards.comeBack([for (final f in fighters) f.body], p1.floorY);
+    bomb = null;
+    darts.clear();
+    _clearMines();
+    trails.clear();
+    _useItemBoost(EasyFights.easyItems);
+    _useEasyCpu();
+    cpu.reset();
+    p1Cpu.reset();
+    roundTimeLeft = roundTime;
+    phase = MatchPhase.countdown;
+    phaseTimer = countdownTime / 2; // ("FIGHT!")
+    onWarmUpOver?.call();
+    onFight?.call();
+  }
+
+  /// Items come [boost] times as often as the arena's usual from now on (each kind's next wait).
+  void _useItemBoost(double boost) {
+    if (boost == _itemBoost) return;
+    for (final item in [...items, fanPickup]) {
+      item.dropWeight *= boost / _itemBoost;
+    }
+    _itemBoost = boost;
+  }
+
+  /// The CPU as 1 PLAYER's easy fights want it now (see EasyFights): punches only, never an item; in the warm-up it
+  /// just strolls about. Everywhere else: as always.
+  void _useEasyCpu() {
+    final easy = easyFight;
+    cpu
+      ..punchesOnly = easy
+      ..warmUp = easy && warmUpLeft > 0;
+    p1Cpu
+      ..punchesOnly = false
+      ..warmUp = false;
+    for (final f in all) {
+      f.takesNoItems = easy && identical(f, p2);
+      f.dashShovesNot = easy && identical(f, p2);
+      f.walkFactor = easy && warmUpLeft > 0 && identical(f, p2) ? EasyFights.cpuWalk : 1;
     }
   }
 
@@ -919,7 +1120,7 @@ class MatchController {
   }
 
   /// Can a blast hurt [f]? Not someone inside a station (the booth takes it).
-  static bool _blastCanHurt(Fighter f) => !f.isOut && f.state != FighterState.defeated && f.inStation == null;
+  static bool _blastCanHurt(Fighter f) => !f.isOut && f.canBeHit && f.inStation == null;
 
   /// [b] bursts: walls and blocks, stations (3 strikes) and drones it reaches
   /// take it, and everyone it catches is knocked out (blocking doesn't help).
@@ -960,7 +1161,7 @@ class MatchController {
       if (!wasLit && t.isLit) onIgnite?.call(t);
       if (t.isDone) trails.remove(t);
     }
-    final burned = fighters.where((f) => !f.isOut && f.inStation == null && trails.any((t) => t.burns(f))).toList();
+    final burned = fighters.where((f) => !f.isOut && f.canBeHit && f.inStation == null && trails.any((t) => t.burns(f))).toList();
     for (final f in burned) {
       final trail = trails.firstWhere((t) => t.burns(f));
       f.takeHit(cause: KoCause.fire, by: identical(trail.owner, f) ? null : trail.owner);
@@ -1005,7 +1206,7 @@ class MatchController {
   void _burstMine(Mine m) {
     if (!mines.remove(m)) return;
     _syncOwnMines();
-    final caught = fighters.where((f) => !f.isOut && f.state != FighterState.defeated && f.inStation == null && m.reaches(f.body)).toList();
+    final caught = fighters.where((f) => !f.isOut && f.canBeHit && f.inStation == null && m.reaches(f.body)).toList();
     for (final r in stations.drones) {
       if (m.reaches(r.hitBox)) stations.breakDrone(stations.dronesStation(r)!);
     }
@@ -1039,7 +1240,7 @@ class MatchController {
 
   /// [dart] against [target]: returns true if it met them (a booth, a shield or a hit), so it goes no further this frame.
   bool _dartMeets(Dart dart, Fighter target) {
-    if (target.state == FighterState.defeated) return false;
+    if (!target.canBeHit) return false; // (down, or just back up in the warm-up: it flies through)
     final booth = stations.stateOf(target);
     if (booth != null) {
       if (dart.box.overlaps(target.body) || dart.box.overlaps(booth.station.rect(target.floorY))) {
@@ -1116,7 +1317,7 @@ class MatchController {
       final m = s.missile;
       if (m == null) continue;
       final touches = stations.droneTouching(m.box) != null ||
-          fighters.any((f) => !identical(f, m.sender) && !f.isOut && f.state != FighterState.defeated && m.box.overlaps(f.body));
+          fighters.any((f) => !identical(f, m.sender) && !f.isOut && f.canBeHit && m.box.overlaps(f.body));
       if (touches) stations.explodeMissile(s);
     }
   }
@@ -1137,7 +1338,7 @@ class MatchController {
           hazards.hit(part);
         }
       }
-      final caught = fighters.where((f) => f != b.sender && !f.isOut && f.state != FighterState.defeated && f.inStation == null && b.reaches(f.body)).toList();
+      final caught = fighters.where((f) => f != b.sender && !f.isOut && f.canBeHit && f.inStation == null && b.reaches(f.body)).toList();
       for (final r in stations.drones) {
         if (b.reaches(r.hitBox)) stations.breakDrone(stations.dronesStation(r)!);
       }
@@ -1209,7 +1410,7 @@ class MatchController {
     if (drone != null) stations.breakDrone(stations.dronesStation(drone)!);
     for (final other in fighters) {
       if (identical(other, holder) || other.isOut) continue;
-      if (other.state == FighterState.defeated || other.inStation != null || !box.overlaps(other.body)) continue; // (inside: the booth takes it)
+      if (!other.canBeHit || other.inStation != null || !box.overlaps(other.body)) continue; // (inside: the booth takes it)
       other.takeHit(cause: KoCause.saw, by: holder);
       hitStopLeft = hitStopTime;
       onHit?.call(other);
@@ -1253,7 +1454,7 @@ class MatchController {
     }
     if (!attacker.isAttackActive || attacker.attackResolved) return;
     final hitBox = attacker.attackBox; // (the stick: exactly the drawn stick, see Fighter.stickBox)
-    final hitsDefender = hitBox.overlaps(defender.body);
+    final hitsDefender = hitBox.overlaps(defender.body) && defender.canBeHit; // (not one already down, or just back up in the warm-up)
     // Walls, floor blocks, booths and drones right in front take a stick swing anywhere along its sweep (it comes through there).
     final box = attacker.isStickSwing ? attacker.stickSweep : hitBox;
     // A breakable wall in the way takes the hit instead (it never counts as hitting anyone).
@@ -1358,6 +1559,8 @@ class MatchController {
 
   void _endRound(int winner) {
     lastRoundWinner = winner;
+    warmUpLeft = 0; // (the Test Lab can end a round in the warm-up)
+    _gettingUp.clear();
     stations.endRound(); // missiles and an air strike still to land go; the winner's quadcopter stays
     bomb = null; // a grenade still flying just goes away
     darts.clear(); // so do darts still in the air
@@ -1475,6 +1678,8 @@ class MatchController {
     for (final f in fighters) {
       f.reset(); // also lets go of every key, including the CPU's (and drops any stick); back in the round
     }
+    final easyNow = easyFight, warmUpNow = easyNow && run.opponent == 1 && _runWarmUp; // (before the items' first waits)
+    _useItemBoost(!easyNow ? 1 : (warmUpNow ? EasyFights.warmUpItems : EasyFights.easyItems));
     hazards.comeBack([for (final f in fighters) f.body], p1.floorY); // broken floor blocks are back (unless a fighter starts in one's space)
     cpu.reset();
     p1Cpu
@@ -1498,6 +1703,13 @@ class MatchController {
     // for a CPU playing player 1.
     cpu.attackPace = mode == GameMode.survival && !demo ? CpuLevel.paceFor(run.opponent) : 1;
     p1Cpu.attackPace = 1;
+    // ...and its first fights are easier (EasyFights): fight 1 may start with a warm-up.
+    warmUpLeft = easyFight && run.opponent == 1 && _runWarmUp ? EasyFights.warmUpTime : 0;
+    _gettingUp.clear();
+    stations
+      ..recharge = warmUpLeft > 0 ? EasyFights.warmUpRecharge : Stations.rechargeTime
+      ..repairs = warmUpLeft > 0; // (in the warm-up a broken booth is whole again when its time is over)
+    _useEasyCpu();
     roundTimeLeft = roundTime;
     phase = MatchPhase.countdown;
     phaseTimer = countdownTime;
@@ -1525,6 +1737,7 @@ class MatchController {
     if (phase != MatchPhase.title) return;
     this.mode = mode ?? menu.selected;
     cpuVsCpu = cpuLoop = false; // a new match from the menu is played by people again
+    _warmUpDone = false; // (chosen on the menu: a new player may be playing, so the warm-up again)
     final classic = classicFighters;
     if (this.mode != GameMode.party && classic != null) useFighters(classic);
     _clearScores();
@@ -1579,6 +1792,12 @@ class MatchController {
       cpu.level = p1Cpu.level = _levelBeforeDemo ?? cpu.level; // the CPU plays as it did before the demo
     }
     hitStopLeft = 0;
+    warmUpLeft = 0; // (left in the middle of a warm-up: it's over)
+    _warmUpDone = false; // (the next 1 PLAYER run has it again)
+    _gettingUp.clear();
+    stations
+      ..recharge = Stations.rechargeTime
+      ..repairs = false;
     streak.end(); // the players have left; the best streak stays
     menu.reset();
     _clearScores();
@@ -1618,6 +1837,7 @@ class MatchController {
   void labStartMatch(GameMode mode, {int opponent = 1}) {
     stopDemo();
     this.mode = mode;
+    _warmUpDone = false; // (as if chosen on the menu: QA can always see the warm-up)
     final classic = classicFighters;
     if (classic != null) useFighters(classic);
     _clearScores();
@@ -1700,6 +1920,9 @@ class MatchController {
     matchWinner = 0;
     lastRoundWinner = 0;
     run.start(); // the best run stays
-    if (mode == GameMode.survival) _startRunPlan(); // a new Survival run: its easy arenas first (see [arenaForRound])
+    if (mode == GameMode.survival) {
+      _startRunPlan(); // a new Survival run: its easy arenas first (see [arenaForRound])
+      _runWarmUp = warmUpOn && !_warmUpDone; // (the staff panel's WARM-UP, for the whole run; not again once done)
+    }
   }
 }

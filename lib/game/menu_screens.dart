@@ -142,6 +142,7 @@ class MenuScreens {
     final s = game.flow.staff;
     return [
       ('staff-simple', 'SIMPLE FIGHTS', s.simpleFights, game.staffSimpleFights),
+      ('staff-warmup', 'WARM-UP', s.warmUp, game.staffWarmUp),
       ('staff-idle', 'BACK TO TITLE AFTER', '${s.idleSeconds} s', game.staffIdle),
       ('staff-party', 'PARTY 2-4: FIRST TO WIN', '${s.partyWins} ROUNDS', game.staffPartyWins),
       ('staff-board', 'OPEN HIGH SCORES WINDOW', null, game.openBoard),
