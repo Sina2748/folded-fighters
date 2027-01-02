@@ -5,6 +5,7 @@ import 'arena.dart';
 import 'bomb.dart';
 import 'controls.dart';
 import 'dart.dart';
+import 'easy_fights.dart';
 import 'fighter.dart';
 import 'gas.dart';
 import 'items.dart';
@@ -389,6 +390,23 @@ class CpuBrain {
   static const double calmBase = 0.5, calmGap = 1.3;
   bool _sawRunning = false; // it ran its chainsaw last frame (a run, once begun, carries on while in reach)
 
+  /// 1 PLAYER's first fights (see EasyFights; set by the match each round): it only punches. No items (it doesn't go
+  /// for them, and the match stops it picking them up), no stations, shoves or jump attacks. It still walks, jumps,
+  /// blocks and dodges, punches a booth with the player inside, and keeps its [attackPace].
+  bool punchesOnly = false;
+
+  /// Fight 1's warm-up (see EasyFights; set by the match): it never attacks in any way and never goes for an item or a
+  /// station. It strolls to a spot, stops a moment, and on to another (the match slows its walk), hopping now and then;
+  /// it blocks [EasyFights.cpuBlock] of the attacks it could block, and still gets out of the way of grenades,
+  /// missiles, air strikes and chainsaws.
+  bool warmUp = false;
+  double? _strollTo; // the spot it strolls to (null: it stands a moment first)
+  double _strollWait = 0; // seconds it still stands there
+  double _strollFor = 0; // seconds it has been on its way
+
+  /// Its chance of blocking an attack it could block (the warm-up's, or its level's).
+  double get _blockChance => warmUp ? EasyFights.cpuBlock : level.blockChance;
+
   /// Attacks it has started (punches, jump attacks, shoves, throws, swings, a mine or gasoline put down, a chainsaw
   /// run, a booth struck), all rounds together (the tests count them).
   int attacksStarted = 0;
@@ -409,6 +427,8 @@ class CpuBrain {
     _roundTime = 0;
     _calmLeft = 0;
     _sawRunning = false;
+    _strollTo = null;
+    _strollWait = _strollFor = 0;
     _plan = _Plan.wait;
     _planLeft = 0;
     _thinkLeft = _random.nextDouble() * thinkEvery; // (out of step with the other CPU from the first decision)
@@ -478,7 +498,7 @@ class CpuBrain {
   /// the player, if its hands are free. Null if there's none worth fetching.
   /// The item it just threw its own away for comes first.
   double? _itemToFetch(Fighter me, Fighter opponent, List<double> items) {
-    if (me.holdsItem) return null;
+    if (me.holdsItem || punchesOnly || warmUp) return null; // (1 PLAYER's first fights: no items)
     if (_swapTarget != null && items.contains(_swapTarget)) return _swapTarget;
     _swapTarget = null;
     double? best;
@@ -1180,7 +1200,7 @@ class CpuBrain {
     final opponentAttacking = opponent.state == FighterState.attacking;
     if (opponentAttacking && !_sawAttack) {
       _sawAttack = true;
-      if (distance <= threatRange && _canReachMe(opponent, me) && _random.nextDouble() < level.blockChance) _blockIn = level.reactionTime;
+      if (distance <= threatRange && _canReachMe(opponent, me) && _random.nextDouble() < _blockChance) _blockIn = level.reactionTime;
     } else if (!opponentAttacking) {
       _sawAttack = false;
     }
@@ -1193,7 +1213,7 @@ class CpuBrain {
           (dart.box.bottom > me.body.top && dart.box.top < me.body.bottom); // (not one flying under or over it)
       if (!comingAtMe || (dart.x - me.position.x).abs() > dartThreatRange || !_sawDarts.add(dart)) continue;
       final fromDrone = dart.drone != null; // (a drone's darts are easy to see coming: see [stationThreatBonus])
-      if (_random.nextDouble() < (fromDrone ? min(1.0, level.blockChance + stationThreatBonus) : level.blockChance)) {
+      if (_random.nextDouble() < (warmUp ? _blockChance : (fromDrone ? min(1.0, level.blockChance + stationThreatBonus) : level.blockChance))) {
         _blockIn ??= level.reactionTime;
         _blockingDart = true;
       } else if (fromDrone) {
@@ -1247,7 +1267,7 @@ class CpuBrain {
     }
 
     // A drone (not its own) right in front: punch it now, whatever the plan (drones are quick; one hit breaks it).
-    if (me.canAct && !me.isAirborne && !_tooEarly && _droneInReach(me)) {
+    if (me.canAct && !me.isAirborne && !_tooEarly && !warmUp && _droneInReach(me)) {
       _thoughtNow = 'punch drone';
       input.attackPressed = true;
       input.left = input.right = false;
@@ -1257,6 +1277,9 @@ class CpuBrain {
 
     // An enemy's missile or quadcopter close by: run from it, before anything else it had in mind.
     if (_runFromStationThreats(dt, me)) return;
+
+    // The warm-up: it just strolls about (see [warmUp]).
+    if (warmUp) return _stroll(dt, me, opponent);
 
     // The player just started a move: its next decision comes after a small random delay (never in step with them).
     final theirMove = _opponentLastState != null && opponent.state != _opponentLastState &&
@@ -1830,7 +1853,7 @@ class CpuBrain {
   /// A breakable wall stands between it and [goalX], and it is right up
   /// against it: punch (it keeps walking into the wall, so it faces it).
   void _punchWallOnTheWay(Fighter me, double goalX) {
-    if (!me.canAct || me.isAirborne) return;
+    if (!me.canAct || me.isAirborne || warmUp) return; // (the warm-up: no punches at all)
     final half = me.size.x / 2;
     final wall = me.hazards?.wallBetween(me.position.x, goalX, breakable: true, feetHeight: me.heightAboveFloor); // (cement: it goes round, see LedgeGraph)
     if (wall != null && me.heightAboveFloor < wall.topHeight) {
@@ -1883,7 +1906,7 @@ class CpuBrain {
   /// for [shoveBlockTime] or there's trouble right behind them (then twice as
   /// likely). A small chance each decision ([CpuLevel.shoveChance]), so it never spams it.
   bool _wantsToShove(Fighter me, Fighter opponent, double distance) {
-    if (!me.canDash || _holdingFire || me.isAirborne || opponent.isAirborne) return false;
+    if (punchesOnly || warmUp || !me.canDash || _holdingFire || me.isAirborne || opponent.isAirborne) return false;
     if (me.standingLedge != opponent.standingLedge || distance > shoveRange) return false;
     if (me.facingRight != opponent.position.x > me.position.x) return false; // (it dashes the way it faces)
     if (opponent.state == FighterState.defeated || opponent.isShoved) return false;
@@ -2204,11 +2227,61 @@ class CpuBrain {
     return box.bottom > other.body.top && box.top < other.body.bottom;
   }
 
+  /// The warm-up's stroll (see [warmUp]): to a spot on the floor at least [EasyFights.strollMinLeg] away, clear of the
+  /// world's ends and the walls and on its own side of the player (it can't walk through them), a moment's stop there,
+  /// then another; a hop now and then on the way. A spot it can't get to within [EasyFights.strollGiveUp]: another one.
+  void _stroll(double dt, Fighter me, Fighter opponent) {
+    final input = me.input;
+    _plan = _Plan.wait;
+    input.left = input.right = false;
+    _thoughtNow = 'stroll';
+    if (_strollTo == null) {
+      _strollWait -= dt;
+      if (_strollWait > 0) return;
+      _strollTo = _strollSpot(me, opponent);
+      _strollFor = 0;
+      if (_strollTo == null) {
+        _strollWait = EasyFights.strollPauseMin; // (nowhere to go right now: try again in a moment)
+        return;
+      }
+    }
+    final to = _strollTo!, dx = to - me.position.x;
+    _strollFor += dt;
+    if (dx.abs() <= 12 || _strollFor > EasyFights.strollGiveUp) {
+      _strollTo = null; // there (or it gave up): stand a moment
+      _strollWait = EasyFights.strollPauseMin + _random.nextDouble() * (EasyFights.strollPauseMax - EasyFights.strollPauseMin);
+      return;
+    }
+    travel(me, to, null); // (along the floor: over the paper screens, down off a ledge, as when it fights)
+    if (me.canAct && !me.isAirborne && !input.jumpPressed && _random.nextDouble() < EasyFights.strollHopChance * dt) input.jumpPressed = true;
+  }
+
+  /// A spot on the floor for the stroll (see [_stroll]), or null if none will do.
+  double? _strollSpot(Fighter me, Fighter opponent) {
+    final world = me.arena, x = me.position.x, keep = EasyFights.strollEdgeKeep;
+    final lo = world.minX + keep, hi = world.maxX - keep;
+    if (hi <= lo) return null;
+    bool nearTrouble(double at) =>
+        me.arena.walls.any((w) => at > w.left - keep && at < w.right + keep) ||
+        me.arena.pits.any((p) => at > p.left - keep && at < p.right + keep) ||
+        me.arena.sea.any((w) => at > w.left - keep && at < w.right + keep) ||
+        me.arena.spikeWalls.any((w) => at > w.left - keep && at < w.right + keep);
+    for (var tries = 0; tries < 12; tries++) {
+      final at = lo + _random.nextDouble() * (hi - lo);
+      if ((at - x).abs() < EasyFights.strollMinLeg || nearTrouble(at)) continue;
+      final px = opponent.position.x;
+      if ((px - x).sign != (px - at).sign || (px - at).abs() < EasyFights.strollPlayerKeep) continue; // (not past the player, nor up to them)
+      if (me.hazards?.wallBetween(x, at, feetHeight: me.heightAboveFloor) != null) continue;
+      return at;
+    }
+    return null;
+  }
+
   /// Should it jump to punch the player from the air? When keen and they
   /// stand on a ledge just above it (out of a ground punch's reach), or now
   /// and then ([CpuLevel.jumpAttackChance]) when they have been blocking a while on its level.
   bool _wantsToJumpAttack(Fighter me, Fighter opponent, double distance, bool keen) {
-    if (_holdingFire || me.isAirborne || opponent.isAirborne || me.holdsItem && !me.holdsStick) return false;
+    if (punchesOnly || warmUp || _holdingFire || me.isAirborne || opponent.isAirborne || me.holdsItem && !me.holdsStick) return false;
     if (opponent.state == FighterState.defeated || distance > jumpAttackRange) return false;
     final above = (_levelOf(opponent)?.height ?? 0) - (_levelOf(me)?.height ?? 0);
     // (Only a jump that really gets its fist up to them: no higher than [jumpAttackAbove], nor than a jump's peak, Task 8.8.)
@@ -2226,7 +2299,7 @@ class CpuBrain {
     if (_plan == _Plan.useStation && _stationGoal != null) return; // on its way to a station
     // The player inside a station: go and break it (a broken booth knocks them out): no waiting about.
     if (opponent.inStation != null && !_holdingFire) {
-      if (distance <= attackRangeFor(me) && canPunchAcross(me, opponent)) {
+      if (distance <= attackRangeFor(me) && canPunchAcross(me, opponent) && !(punchesOnly && me.isAirborne)) {
         input.attackPressed = true; // (the booth takes it: a strike)
         _attacked();
         _plan = _Plan.wait;
@@ -2236,7 +2309,7 @@ class CpuBrain {
       return;
     }
     // Now and then, at the start of a round: straight for the nearest station it can get to.
-    final stations = _stations;
+    final stations = punchesOnly ? null : _stations; // (1 PLAYER's first fights: no stations)
     if (_rushStation == null && stations != null && stations.all.isNotEmpty) _rushStation = _random.nextDouble() < stationRushChance;
     if (_rushStation == true) {
       _rushStation = false;
@@ -2246,12 +2319,12 @@ class CpuBrain {
         return;
       }
     }
-    final station = _stationToUse(me, opponent);
+    final station = punchesOnly ? null : _stationToUse(me, opponent);
     if (station != null && !_holdingFire && _random.nextDouble() < (distance > farAway ? stationChanceFar : stationChance)) {
       _goForStation(station);
       return;
     }
-    final swapFor = _swapFor(me, opponent, distance, ledgeItems);
+    final swapFor = punchesOnly ? null : _swapFor(me, opponent, distance, ledgeItems);
     if (swapFor != null) {
       input.throwAwayPressed = true; // bins it (S / Down)...
       _sinceSwap = 0;
@@ -2415,6 +2488,8 @@ class CpuBrain {
       _plan = _Plan.approach;
       // (A dash to close in only on its own level: on the way up it would carry it off a ledge, Task 8.8.)
       if (distance > dashDistance && _levelOf(me) == _levelOf(opponent) && _random.nextDouble() < dashChance) input.dashPressed = true;
+    } else if (punchesOnly && me.isAirborne) {
+      _plan = _Plan.wait; // (1 PLAYER's first fights: punches from the ground only, never in a hop or a fall)
     } else if (_holdingFire) {
       _plan = _Plan.wait; // in reach, but too early in the round to attack (or waiting after its last attack)
       if (_calmLeft > 0 && _random.nextDouble() < backOffChance) {

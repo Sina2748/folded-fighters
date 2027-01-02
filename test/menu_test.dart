@@ -18,7 +18,7 @@ MatchController newMatch() => MatchController(
       // A CPU that never attacks or blocks, so player 1 always wins.
       cpu: CpuBrain(passive, random: Random(1)),
       levelFor: (_) => passive,
-    );
+    )..easyFightRules = false; // (no warm-up before the round's clock: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
 
 void run(MatchController m, double seconds) {
   for (var t = 0.0; t < seconds; t += dt) {

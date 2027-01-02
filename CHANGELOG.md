@@ -5,6 +5,15 @@ Newest first. See [version.dart](lib/game/version.dart) for how the numbers work
 
 ## Unreleased (on QA, coming in the next release)
 
+## 0.32.0 (1 Jan 2027)
+- 1 PLAYER's fight 1 starts with a 30 second WARM-UP for trying the moves, the weapons and the stations. Nobody can really be knocked out (a knocked-out fighter gets back up at a safe spot and blinks for a moment), the CPU only strolls about and blocks now and then, items come 3 times as often, and a station is ready again 3 s after use. "WARM-UP" and its countdown show where the clock is; then everyone goes back to their starts, "FIGHT!", and the 60 seconds start.
+- Players who know the game can skip the warm-up with Enter, a controller's Share / View / minus button, or the SKIP button on a phone. "Skip" and its key show under the countdown.
+- The warm-up is for new players: it comes in the first run after choosing 1 PLAYER on the main menu. Once it is finished or skipped, START AGAIN goes straight to the real fight 1. Back to the main menu or the title, the next run has it again.
+- In fights 1 to 3 of every run the CPU only punches (no items, stations, shoves or jump attacks), and items come twice as often.
+- Fights 1 to 3 have one station each: a missile station in fight 1, a quadcopter in fight 2 and an air strike in fight 3. Sandcastle Citadel, which has none, is no longer one of these fights.
+- The STAFF panel has a WARM-UP tick box to turn the warm-up off (on by default; BACK TO NORMAL SETTINGS turns it on again). From fight 4 on, and in the other modes, nothing changes.
+- Release PR: #32
+
 ## 0.31.0 (29 Dec 2026)
 - In 1 PLAYER the CPU attacks less often in the first 3 fights of every run, so new players have time to learn: about 40% as often as before in fight 1, 60% in fight 2 and 80% in fight 3 (punches, jump attacks, shoves and items alike), with longer pauses between attacks. It still walks, jumps, blocks and dodges as before. From fight 4 on, and in the other modes, nothing changes.
 - The CONTROLS box is gone: Tab, and a controller's Share / View / minus button or touchpad click, now do nothing in a fight (only Esc, a controller's Options and the phone's pause button pause the game).

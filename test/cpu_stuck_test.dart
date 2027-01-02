@@ -28,6 +28,7 @@ final level3 = CpuLevel.forOpponent(3);
   final brain = CpuBrain(level3, random: Random(3));
   final m = MatchController(make(arena.p1StartX, true), make(arena.p2StartX, false), cpu: brain, levelFor: (_) => level3, random: Random(1))
     ..setArena(arena)
+    ..easyFightRules = false // (the CPU as usual: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
     ..start(GameMode.survival);
   for (var t = 0.0; t < MatchController.countdownTime + dt; t += dt) {
     m.update(dt);

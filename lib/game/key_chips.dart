@@ -36,12 +36,15 @@ abstract final class KeyChips {
   static PadStyle style = PadStyle.playStation;
 
   /// Same positions, other names: bottom / right / left / top face buttons, then the shoulders and the two small ones.
-  static const _xbox = {'Cross': 'A', 'Circle': 'B', 'Square': 'X', 'Triangle': 'Y', 'R1': 'RB', 'L1': 'LB', 'Options': 'Menu'};
-  static const _nintendo = {'Cross': 'B', 'Circle': 'A', 'Square': 'Y', 'Triangle': 'X', 'R1': 'R', 'L1': 'L', 'Options': '+'};
+  static const _xbox = {'Cross': 'A', 'Circle': 'B', 'Square': 'X', 'Triangle': 'Y', 'R1': 'RB', 'L1': 'LB', 'Options': 'Menu', 'Share': 'View'};
+  static const _nintendo = {'Cross': 'B', 'Circle': 'A', 'Square': 'Y', 'Triangle': 'X', 'R1': 'R', 'L1': 'L', 'Options': '+', 'Share': minus};
+
+  /// A Nintendo pad's minus button (drawn as a bar: not every font has the sign).
+  static const String minus = '\u2212';
 
   /// What [button] (a PlayStation name) is called on a [padStyle] pad (default: [style]).
   static String label(String button, [PadStyle? padStyle]) => switch (padStyle ?? style) {
-        PadStyle.playStation => button == 'Options' ? 'OPTIONS' : button, // (the word printed on the pad)
+        PadStyle.playStation => button == 'Options' || button == 'Share' ? button.toUpperCase() : button, // (the word printed on the pad)
         PadStyle.xbox => _xbox[button] ?? button,
         PadStyle.nintendo => _nintendo[button] ?? button,
       };
@@ -75,12 +78,18 @@ abstract final class KeyChips {
   static double _chipHeight(double size) => size + 9;
   /// An Xbox Menu chip: a ☰ drawn before the word (the font has no ☰), [size] wide.
   static bool _isMenu(KeyPart p) => p.chip && _shown(p) == 'Menu';
+
+  /// An Xbox View chip: two overlapping little windows drawn before the word, [size] wide.
+  static bool _isView(KeyPart p) => p.chip && _shown(p) == 'View';
+
+  /// A Nintendo minus chip: a square chip with a bar.
+  static bool _isMinus(KeyPart p) => p.chip && _shown(p) == minus;
   static double _menuIcon(double size) => size * 0.75;
   static double _menuGap(double size) => max(4, size * 0.25);
 
   static double _partWidth(KeyPart p, double size) {
-    if (isFace(p)) return _chipHeight(size);
-    final w = UiText.paint(size, const Color(0xFFFFFFFF)).getLineMetrics(_shown(p)).width + (_isMenu(p) ? _menuIcon(size) + _menuGap(size) : 0);
+    if (isFace(p) || _isMinus(p)) return _chipHeight(size);
+    final w = UiText.paint(size, const Color(0xFFFFFFFF)).getLineMetrics(_shown(p)).width + (_isMenu(p) || _isView(p) ? _menuIcon(size) + _menuGap(size) : 0);
     return p.chip ? max(_chipHeight(size), w + 2 * padX) : w; // a one-letter chip is square, so they all look even
   }
 
@@ -134,6 +143,24 @@ abstract final class KeyChips {
             canvas.drawLine(Offset(ix, y + dy * size * 0.22), Offset(ix + iw, y + dy * size * 0.22), line);
           }
           text.render(canvas, _shown(p), Vector2(ix + iw + _menuGap(size), y), anchor: Anchor.centerLeft);
+        } else if (_isView(p)) {
+          // two overlapping windows, then "View"
+          final iw = _menuIcon(size), ix = left + padX, s = iw * 0.62, line = Paint()
+            ..color = colour
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = max(1.3, size / 12);
+          canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(ix, y - s * 0.8, s, s), Radius.circular(s * 0.18)), line);
+          canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(ix + iw - s, y - s * 0.2, s, s), Radius.circular(s * 0.18)), line);
+          text.render(canvas, _shown(p), Vector2(ix + iw + _menuGap(size), y), anchor: Anchor.centerLeft);
+        } else if (_isMinus(p)) {
+          final half = size * 0.3;
+          canvas.drawLine(
+              Offset(left + w / 2 - half, y),
+              Offset(left + w / 2 + half, y),
+              Paint()
+                ..color = colour
+                ..strokeWidth = max(2, size / 7)
+                ..strokeCap = StrokeCap.round);
         } else {
           text.render(canvas, _shown(p), Vector2(left + w / 2, y), anchor: Anchor.center);
         }

@@ -33,6 +33,7 @@ void run(MatchController m, double seconds, {void Function()? each}) {
 MatchController start(Arena a, GameMode mode, {CpuBrain? cpu}) {
   final m = MatchController(make(a.layout, a.p1StartX), make(a.layout, a.p2StartX, right: false), cpu: cpu, random: Random(1))
     ..setArena(a)
+    ..easyFightRules = false // (the CPU as usual: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
     ..start(mode);
   run(m, MatchController.countdownTime + dt);
   for (final item in m.items) {

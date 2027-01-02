@@ -5,6 +5,7 @@ import 'package:flame/components.dart';
 
 import 'arena.dart';
 import 'controls.dart';
+import 'easy_fights.dart';
 import 'fighter_art.dart';
 import 'hazards.dart';
 import 'pickup.dart' show ItemKind;
@@ -501,8 +502,30 @@ class Fighter extends PositionComponent with HasVisibility {
   /// Holding at least one dart (attack throws one).
   bool get holdsDarts => dartsLeft > 0;
 
-  /// Can pick an item up: not knocked out, hands free (on the ground or in the air), not inside a station.
-  bool get canPickUp => state != FighterState.defeated && !holdsItem && !isShoved && inStation == null;
+  /// Can pick an item up: not knocked out, hands free (on the ground or in the air), not inside a station, and not
+  /// told to leave items alone ([takesNoItems]).
+  bool get canPickUp => state != FighterState.defeated && !holdsItem && !isShoved && inStation == null && !takesNoItems;
+
+  /// Never picks an item up (the CPU in 1 PLAYER's first fights: see EasyFights). Set by the match each round.
+  bool takesNoItems = false;
+
+  /// How fast it walks, as a part of [walkSpeed] (1: as usual; the CPU strolls at EasyFights.cpuWalk in the warm-up).
+  /// Set by the match each round.
+  double walkFactor = 1;
+
+  /// Its dash runs into others without shoving them (the CPU in 1 PLAYER's first fights, see EasyFights; they can still
+  /// shove it).
+  bool dashShovesNot = false;
+
+  /// Seconds it still can't be hit, after getting back up in the warm-up (0: none; see [getUpAt]). It blinks meanwhile.
+  double safeLeft = 0;
+
+  /// Where it starts each round in this arena: its x, and how high above the floor (on a ledge).
+  double get startX => _start.x;
+  double get startHeight => _startHeight;
+
+  /// Can an attack, a blast, fire or a missile knock it out now? Not when already down, nor while [safeLeft] runs.
+  bool get canBeHit => state != FighterState.defeated && safeLeft <= 0;
 
   // --- Stations (rules in stations.dart) ---
   static const double stationPopSpeed = 450; // leaving a station, the fighter pops up out of it (a ~30 px hop)
@@ -771,7 +794,31 @@ class Fighter extends PositionComponent with HasVisibility {
     floatSea = null;
     koCause = null;
     inStation = null;
+    safeLeft = 0;
     input.clear();
+  }
+
+  /// Knocked out in the warm-up (see EasyFights): back up, standing at [x] ([height] above the floor: on a ledge there),
+  /// fresh (its hands were emptied by the knockout), and it can't be hit for [EasyFights.safeTime].
+  void getUpAt(double x, {double height = 0}) {
+    reset();
+    position.setValues(x, _start.y - height);
+    safeLeft = EasyFights.safeTime;
+  }
+
+  /// The warm-up is over: back at its start, standing, as at the start of a round, but still holding what it holds
+  /// (a pour in progress stops: its gasoline is cleared).
+  void backToStart() {
+    final (stick, bombs, darts, fan, jet, mines, can, saw) = (stickUses, bombsLeft, dartsLeft, fanUses, jetFuel, minesLeft, holdsGasCan, sawFuel);
+    reset();
+    stickUses = stick;
+    bombsLeft = bombs;
+    dartsLeft = darts;
+    fanUses = fan;
+    jetFuel = jet;
+    minesLeft = mines;
+    holdsGasCan = can;
+    sawFuel = saw;
   }
 
   /// A new arena (between matches only): its layout, and where this fighter
@@ -1001,6 +1048,7 @@ class Fighter extends PositionComponent with HasVisibility {
   /// round, for shoves and not walking through them (default: just [opponent], as with two fighters).
   void step(double dt, Fighter? opponent, {List<Fighter>? others}) {
     final crowd = others ?? [?opponent];
+    if (safeLeft > 0) safeLeft = max(0, safeLeft - dt);
     if (inStation != null) return _stepInStation(dt);
     final startX = position.x;
     _ride();
@@ -1046,7 +1094,7 @@ class Fighter extends PositionComponent with HasVisibility {
         position.x += (facingRight ? 1 : -1) * dashSpeed * dt;
         var shoved = false;
         for (final other in crowd) {
-          if (_tryShove(other, startX)) shoved = true; // (everyone it runs into this frame)
+          if (!dashShovesNot && _tryShove(other, startX)) shoved = true; // (everyone it runs into this frame)
         }
         if (shoved) _shovedThisDash = true;
         if (_stateTimer <= 0) state = FighterState.idle;
@@ -1483,7 +1531,7 @@ class Fighter extends PositionComponent with HasVisibility {
       return;
     }
     final dir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-    position.x += dir * walkSpeed * dt;
+    position.x += dir * walkSpeed * walkFactor * dt;
     state = dir == 0 ? FighterState.idle : FighterState.walking;
   }
 
@@ -1733,6 +1781,7 @@ class Fighter extends PositionComponent with HasVisibility {
   @override
   void render(Canvas canvas) {
     if (floats) return; // (floating in the sea: the sea draws it, see [renderFloating])
+    if (safeLeft > 0 && (safeLeft / EasyFights.safeBlink).floor().isOdd) return; // (can't be hit yet: it blinks)
     // (Drawing only: sinking into lava, and the little shake of a refused mine.)
     final shake = mineRefusedLeft > 0 ? sin(mineRefusedLeft * mineShakeSpeed) * mineShake : 0.0;
     if (sunk == 0 && shake == 0) return art.render(canvas, this);

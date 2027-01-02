@@ -121,6 +121,7 @@ void main() {
         final humanX = left ? Arena.edgeMargin : width - Arena.edgeMargin;
         final m = MatchController(make(l, humanX), make(l, 1200, facingRight: false),
             cpu: CpuBrain(CpuLevel.hardest, random: Random(seed)), levelFor: (_) => CpuLevel.hardest, random: Random(1))
+          ..easyFightRules = false // (the CPU as usual: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
           ..start(GameMode.survival);
         run(m, MatchController.countdownTime + dt);
         for (final item in m.items) {

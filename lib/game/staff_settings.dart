@@ -10,6 +10,7 @@ class StaffSettings {
     _hidden.addAll(canHide.where((item) => saved.contains(item.name)));
     if (_modes.every(_hidden.contains)) _hidden.clear(); // (never a menu with nothing to play)
     _simpleFights = _read(simpleKey) == 'on';
+    _warmUp = _read(warmUpKey) != 'off';
     _idleSeconds = _savedNumber(idleKey, idleChoices);
     _partyWins = _savedNumber(partyKey, partyChoices);
   }
@@ -17,6 +18,7 @@ class StaffSettings {
   // --- Where they are kept ---
   static const String hiddenKey = 'rf_menu_hidden'; // the hidden menu lines, by name, with commas between
   static const String simpleKey = 'rf_simple_fights'; // 'on' or 'off'
+  static const String warmUpKey = 'rf_warm_up'; // 'on' or 'off' (on unless it says off)
   static const String idleKey = 'rf_idle_seconds';
   static const String partyKey = 'rf_party_wins';
 
@@ -32,6 +34,7 @@ class StaffSettings {
   final ScoreStore? _store;
   final Set<MenuItem> _hidden = {};
   bool _simpleFights = false;
+  bool _warmUp = true;
   int _idleSeconds = idleChoices.first, _partyWins = partyChoices.first;
 
   /// The last save didn't stick (the browser's storage is blocked or full): the choices live on only until the page
@@ -46,6 +49,9 @@ class StaffSettings {
 
   /// No items, no stations, only the easy arenas (see Arenas.isEasy).
   bool get simpleFights => _simpleFights;
+
+  /// 1 PLAYER's fight 1 starts with a warm-up (see EasyFights). On by default. From the next run.
+  bool get warmUp => _warmUp;
 
   /// Seconds without a key before the game goes back to the title (in a match: before "Still there?").
   int get idleSeconds => _idleSeconds;
@@ -71,6 +77,11 @@ class StaffSettings {
     _save();
   }
 
+  void toggleWarmUp() {
+    _warmUp = !_warmUp;
+    _save();
+  }
+
   void nextIdleSeconds() {
     _idleSeconds = _after(_idleSeconds, idleChoices);
     _save();
@@ -85,6 +96,7 @@ class StaffSettings {
   void reset() {
     _hidden.clear();
     _simpleFights = false;
+    _warmUp = true;
     _idleSeconds = idleChoices.first;
     _partyWins = partyChoices.first;
     _save();
@@ -113,6 +125,7 @@ class StaffSettings {
     final values = {
       hiddenKey: [for (final item in canHide) if (!isShown(item)) item.name].join(','),
       simpleKey: _simpleFights ? 'on' : 'off',
+      warmUpKey: _warmUp ? 'on' : 'off',
       idleKey: '$_idleSeconds',
       partyKey: '$_partyWins',
     };

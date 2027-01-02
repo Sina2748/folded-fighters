@@ -21,7 +21,7 @@ MatchController newMatch({CpuLevel Function(int)? levelFor}) => MatchController(
       Fighter(color: const Color(0xFF000000), input: PlayerInput(), facingRight: false, startPosition: Vector2(600 + 120 * fighterScale, 600)),
       cpu: CpuBrain(passive, random: Random(1)),
       levelFor: levelFor ?? (_) => passive,
-    );
+    )..easyFightRules = false; // (no warm-up: these are the run's own rules; 1 PLAYER's first fights are easier, see easy_fights_test.dart)
 
 void run(MatchController m, double seconds) {
   for (var t = 0.0; t < seconds; t += dt) {
@@ -118,7 +118,9 @@ void main() {
         Fighter(color: const Color(0xFF000000), input: PlayerInput(), facingRight: true, startPosition: Vector2(600, 600)),
         Fighter(color: const Color(0xFF000000), input: PlayerInput(), facingRight: false, startPosition: Vector2(600 + 120 * fighterScale, 600)),
         cpu: CpuBrain(CpuLevel.easy, random: _HighRolls()), // never chooses to block, so the punch lands
-      )..start(GameMode.survival);
+      )
+        ..easyFightRules = false // (no warm-up: see easy_fights_test.dart)
+        ..start(GameMode.survival);
       expect(m.banner, 'OPPONENT 1');
       expect(m.cpu.level.blockChance, CpuLevel.forOpponent(1).blockChance);
 

@@ -289,6 +289,7 @@ void main() {
     test('with a chainsaw it walks at the player and runs it once they are close', () {
       final m = MatchController(make(300), make(900, facingRight: false),
           cpu: CpuBrain(keen, random: Random(1)), levelFor: (_) => keen, random: Random(1))
+        ..easyFightRules = false // (the CPU as usual: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
         ..start(GameMode.survival);
       run(m, MatchController.countdownTime + dt);
       for (final item in m.items) {

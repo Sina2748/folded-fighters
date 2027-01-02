@@ -277,3 +277,18 @@ Task 6.1 (wall and floor materials, tree, spike wall; arena builder step B part 
   10.3% → 14.8%, fight 2 12.0% → 16.9%, fight 3 13.0% → 14.4%), and the agent stopped tuning and reported it; Sina
   played it, found it felt good and kept the values. New tests check the numbers, which modes are calm, and the
   fights 1 to 4 comparison.
+- Easier first fights with a warm-up (d00bc57): play tests with friends showed that new players needed a safe place to
+  try the moves, the weapons and the stations. Sina designed a 30 second WARM-UP at the start of 1 PLAYER's fight 1
+  (nobody is really knocked out: they get back up at a safe spot and blink; the CPU only strolls and blocks; items
+  come 3 times as often; stations recharge in 3 s), and in fights 1 to 3 a CPU that only punches, items twice as often
+  and one station of each kind (missile, quadcopter, air strike). Sina also asked for a WARM-UP switch in the STAFF
+  panel, a skip button (Enter, a controller's Share / View / minus, SKIP on a phone; "Skip" and its key under the
+  countdown) and no warm-up on START AGAIN once it was finished or skipped (back through the main menu or the title,
+  it comes again). The Claude agent built it. Junie's review found three problems: held buttons were lost or stuck
+  after a get-up or the warm-up's end, the CPU's dash could still shove in fights 1 to 3, and a fighter could get up on
+  a mine or in gasoline; the agent confirmed and fixed them (and made a broken booth whole again 3 s after it broke
+  in the warm-up), with tests. While adding the skip it also found and fixed a controller press that answered "Still
+  there?" and skipped in the same frame. A simulation of 100 CPU-against-CPU rounds per fight (before → now): fight 1
+  real fight 10.2 s → 8.4 s, CPU items picked up 91 → 0, other attacks 101 → 0, 171 warm-up knockouts that didn't
+  count and no CPU attack in the warm-up; fight 2 station uses 20 → 0; fight 3 station uses 33 → 0; fight 4 identical
+  before and after. Every item kind came in at least 36 of 40 warm-ups.

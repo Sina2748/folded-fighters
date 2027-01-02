@@ -66,7 +66,8 @@ void main() {
       expect(o2, closeTo(FighterGame.arenaNameFightOpacity, 0.01)); // (a bit see-through)
       expect(s2, closeTo(FighterGame.arenaNameFightScale, 0.01)); // (smaller)
       expect(at2.dy, lessThan(at.dy)); // (higher: under the timer)
-      expect(at2.dy, FighterGame.arenaNameFightY);
+      // (1 PLAYER's warm-up: a little lower, under its "Skip" line; see skip_warm_up_test.dart)
+      expect(at2.dy, FighterGame.arenaNameFightY + (game.skipHint != null ? FighterGame.skipHintRoom : 0));
       for (var t = 0.0; t < 0.3; t += dt) {
         game.update(dt); // (frame by frame: one long update counts as one short frame, see maxFrameTime)
       }

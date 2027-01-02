@@ -1460,6 +1460,7 @@ void main() {
     MatchController cpuMatch(ArenaLayout l, double humanX, double cpuX, {CpuLevel level = CpuLevel.hardest, int seed = 3}) {
       final m = MatchController(make(l, humanX), make(l, cpuX, facingRight: false),
           cpu: CpuBrain(level, random: Random(seed)), levelFor: (_) => level, random: Random(1))
+        ..easyFightRules = false // (the CPU as usual: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
         ..start(GameMode.survival);
       run(m, MatchController.countdownTime + dt);
       for (final item in m.items) {
@@ -1648,6 +1649,7 @@ void main() {
       for (var seed = 0; seed < rounds; seed++) {
         final m = MatchController(make(l, 1000), make(l, 1800, facingRight: false),
             cpu: CpuBrain(CpuLevel.forOpponent(1), random: Random(seed)), levelFor: (_) => CpuLevel.forOpponent(1), random: Random(1))
+          ..easyFightRules = false // (the CPU as usual: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
           ..start(GameMode.survival);
         run(m, MatchController.countdownTime + dt);
         for (final item in m.items) {

@@ -78,7 +78,7 @@ void leaveStaff(FighterGame g) {
 void tick(FighterGame g, MenuItem item) => click(g, MenuLayout.staffRow(StaffSettings.canHide.indexOf(item)).center);
 
 /// The panel's buttons on the right, top to bottom.
-enum Action { simple, idle, party, board, clear, reset }
+enum Action { simple, warmUp, idle, party, board, clear, reset }
 
 void press(FighterGame g, Action a) => click(g, MenuLayout.staffAction(a.index).center);
 
@@ -225,12 +225,13 @@ void main() {
       tick(g, MenuItem.party);
       tick(g, MenuItem.settings);
       press(g, Action.simple);
+      press(g, Action.warmUp); // on -> off
       press(g, Action.idle); // 60 -> 20
       press(g, Action.idle); // -> 30
       press(g, Action.party); // 3 -> 2
       final again = StaffSettings(store);
       expect(again.menuItems, [MenuItem.survival, MenuItem.twoPlayer, MenuItem.howToPlay, MenuItem.leaderboard]);
-      expect((again.simpleFights, again.idleSeconds, again.partyWins), (true, 30, 2));
+      expect((again.simpleFights, again.warmUp, again.idleSeconds, again.partyWins), (true, false, 30, 2));
     });
 
     testWithGame<FighterGame>('...the page opened again has them all, the match too; BACK TO NORMAL SETTINGS puts every one back (and saves it)',
@@ -238,21 +239,21 @@ void main() {
       await g.ready();
       final s = g.flow.staff;
       expect(s.menuItems, [MenuItem.survival, MenuItem.twoPlayer, MenuItem.howToPlay, MenuItem.leaderboard]);
-      expect((s.simpleFights, s.idleSeconds, s.partyWins), (true, 30, 2));
-      expect((g.match.simpleFights, g.match.partyWins), (true, 2));
+      expect((s.simpleFights, s.warmUp, s.idleSeconds, s.partyWins), (true, false, 30, 2));
+      expect((g.match.simpleFights, g.match.warmUpOn, g.match.partyWins), (true, false, 2));
       expect(g.match.arenas.every(Arenas.isEasy), isTrue);
 
       toMenu(g);
       toStaff(g);
       press(g, Action.reset);
       expect(s.menuItems, MenuItem.values);
-      expect((s.simpleFights, s.idleSeconds, s.partyWins), (false, 60, 3));
-      expect((g.match.simpleFights, g.match.partyWins), (false, 3));
+      expect((s.simpleFights, s.warmUp, s.idleSeconds, s.partyWins), (false, true, 60, 3));
+      expect((g.match.simpleFights, g.match.warmUpOn, g.match.partyWins), (false, true, 3));
       expect(g.match.arenas.length, Arenas.playable.length);
       expect(g.staffNote, FighterGame.resetNote);
       final reread = StaffSettings(store);
       expect(reread.menuItems, MenuItem.values);
-      expect((reread.simpleFights, reread.idleSeconds, reread.partyWins), (false, 60, 3));
+      expect((reread.simpleFights, reread.warmUp, reread.idleSeconds, reread.partyWins), (false, true, 60, 3));
     });
   });
 
@@ -557,7 +558,7 @@ void main() {
         if (asking) press(g, Action.clear);
         draw(g);
         final hits = g.menuHits;
-        expect(hits, hasLength(1 + 6 + 6 + (asking ? 1 : 0)), reason: 'asking: YES and NO instead of the row');
+        expect(hits, hasLength(1 + 6 + 7 + (asking ? 1 : 0)), reason: 'asking: YES and NO instead of the row');
         for (final (i, a) in hits.indexed) {
           expect(const Rect.fromLTWH(0, 0, 1280, 720).intersect(a.rect), a.rect, reason: '${a.id} inside the view');
           for (final b in hits.skip(i + 1)) {
@@ -569,7 +570,7 @@ void main() {
         expect(MenuLayout.staffRow(i).top, greaterThan(MenuLayout.staffHeadY + 12), reason: 'under the headings');
       }
       expect(MenuLayout.staffHelp.dy + 14, lessThanOrEqualTo(720));
-      expect(MenuLayout.staffHelp.dy - 14, greaterThan(MenuLayout.staffAction(5).bottom), reason: 'the help line under the rows');
+      expect(MenuLayout.staffHelp.dy - 14, greaterThan(MenuLayout.staffAction(Action.values.length - 1).bottom), reason: 'the help line under the rows');
     });
   });
 
@@ -715,7 +716,7 @@ void main() {
       for (final MapEntry(:key, :value) in before.entries) {
         if (key != 'staff-clear') expect(hits[key], value, reason: '$key stays where it was');
       }
-      expect(hits.values.where((r) => r.top >= MenuLayout.staffAction(5).bottom && r != MenuLayout.touch(MenuLayout.back, right: 10)), isEmpty,
+      expect(hits.values.where((r) => r.top >= MenuLayout.staffAction(Action.values.length - 1).bottom && r != MenuLayout.touch(MenuLayout.back, right: 10)), isEmpty,
           reason: 'nothing new under the rows');
     });
 

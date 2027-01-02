@@ -353,6 +353,7 @@ void main() {
     test('in a Survival match it picks the stick up, then attacks from further away', () {
       final m = MatchController(make(300), make(800, facingRight: false),
           cpu: CpuBrain(keen, random: Random(1)), levelFor: (_) => keen, random: Random(1))
+        ..easyFightRules = false // (the CPU as usual: 1 PLAYER's first fights are easier, see easy_fights_test.dart)
         ..start(GameMode.survival);
       run(m, MatchController.countdownTime + dt);
       drop(m.stick, 1050);

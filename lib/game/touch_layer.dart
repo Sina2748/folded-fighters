@@ -89,6 +89,10 @@ class _TouchPainter extends CustomPainter {
       text: const TextSpan(text: 'GET IN', style: TextStyle(fontFamily: 'Fredoka', fontSize: 25, fontWeight: FontWeight.w600, color: Color(0xFFFFFFFF))),
       textDirection: TextDirection.ltr)
     ..layout();
+  static final TextPainter _skip = TextPainter(
+      text: const TextSpan(text: 'SKIP', style: TextStyle(fontFamily: 'Fredoka', fontSize: 21, fontWeight: FontWeight.w600, color: Color(0xFFFFFFFF))),
+      textDirection: TextDirection.ltr)
+    ..layout();
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -124,6 +128,13 @@ class _TouchPainter extends CustomPainter {
         break;
     }
     button(TouchTarget.pause, l.pause, TouchLayout.pauseSize / 2, TouchIcon.pause, 30);
+    // SKIP (a pill right of the clock), in 1 PLAYER's warm-up only.
+    if (t.skipShown) {
+      final r = RRect.fromRectAndRadius(l.skipRect, const Radius.circular(TouchLayout.skipHeight / 2));
+      canvas.drawRRect(r, t.holds(TouchTarget.skip) ? _pressed : _rest);
+      canvas.drawRRect(r, _rim);
+      _skip.paint(canvas, l.skip - Offset(_skip.width / 2, _skip.height / 2));
+    }
   }
 
   @override
